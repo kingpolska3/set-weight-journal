@@ -30,6 +30,7 @@ import { ATLAS_NAMES } from "@/lib/exercise-atlas";
 import {
   best1RM,
   exerciseProfile,
+  isAutoRepRange,
   formatRepsOrTime,
   formatTime,
   parseRepsOrTime,
@@ -192,7 +193,11 @@ export function ExerciseCard({
   const e1rm = best1RM(exercise.sets);
   const profile = exerciseProfile(exercise.name || "");
   const autoRange = `${profile.repRange[0]}–${profile.repRange[1]}`;
-  const rangeValue = (exercise.coachRange || "").trim() || autoRange;
+  // Z planu trenera zostaje ręczny zakres; automatyczny zawsze liczony z NAZWY ćwiczenia
+  const rangeValue =
+    (exercise.coachRange || "").trim() && !isAutoRepRange(exercise.coachRange)
+      ? (exercise.coachRange || "").trim()
+      : autoRange;
   const prevE1rm = history.filter((h) => h.date < date).slice(-1)[0]?.e1rm ?? 0;
 
   const allSetsDone = exercise.sets.length > 0 && exercise.sets.every(isSetFilled);
@@ -285,7 +290,7 @@ export function ExerciseCard({
             onChange={(e) => {
               const v = e.target.value;
               setNameQuery(v);
-              update({ name: v });
+              update({ name: v, coachRange: isAutoRepRange(exercise.coachRange) ? undefined : exercise.coachRange });
               if (!nameOpen) setNameOpen(true);
             }}
             onFocus={() => {
@@ -312,7 +317,7 @@ export function ExerciseCard({
                     type="button"
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => {
-                      update({ name: n });
+                      update({ name: n, coachRange: isAutoRepRange(exercise.coachRange) ? undefined : exercise.coachRange });
                       setNameQuery(n);
                       setNameOpen(false);
                     }}
@@ -522,22 +527,17 @@ export function ExerciseCard({
         <span className="inline-flex items-center gap-1 text-foreground">
           <span className="text-muted-foreground">Zakres:</span>
           <input
-            value={(exercise.coachRange || "").trim() ? (exercise.coachRange as string) : autoRange}
+            value={rangeValue}
             onChange={(e) => update({ coachRange: e.target.value })}
-            onFocus={() => {
-              if (!(exercise.coachRange || "").trim()) {
-                update({ coachRange: autoRange });
-              }
-            }}
             className="w-14 rounded-md border border-border bg-secondary px-1.5 py-0.5 text-center text-[11px] font-semibold tabular-nums text-primary outline-none focus:border-primary"
             placeholder={autoRange}
             maxLength={12}
             aria-label="Zakres powtórzeń"
-            title={
-              (exercise.coachRange || "").trim()
-                ? "Zakres z planu"
-                : `Sugerowany dla: ${profile.kind}`
-            }
+            title={`Zakres dla „${profile.kind}”: ${autoRange}${
+              (exercise.coachRange || "").trim() && !isAutoRepRange(exercise.coachRange)
+                ? " (z planu / własny)"
+                : " (auto)"
+            }`}
           />
         </span>
       </div>
