@@ -363,3 +363,51 @@ export async function pullPublishedPlansFromCloud(userId: string): Promise<Recei
   return list;
 }
 
+
+
+const BANNER_DISMISS_KEY = "received-plan-banner-dismissed-v1";
+
+export function getDismissedPlanBannerIds(): string[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = localStorage.getItem(BANNER_DISMISS_KEY);
+    if (!raw) return [];
+    const p = JSON.parse(raw) as string[];
+    return Array.isArray(p) ? p : [];
+  } catch {
+    return [];
+  }
+}
+
+export function dismissPlanBanner(id: string): void {
+  if (typeof window === "undefined") return;
+  try {
+    const set = new Set(getDismissedPlanBannerIds());
+    set.add(id);
+    localStorage.setItem(BANNER_DISMISS_KEY, JSON.stringify([...set]));
+  } catch {
+    /* ignore */
+  }
+}
+
+/** Najnowszy otrzymany plan, którego banner nie został odrzucony */
+export function getNewReceivedPlanForBanner(): ReceivedPlan | null {
+  const list = loadReceivedPlans();
+  if (!list.length) return null;
+  const dismissed = new Set(getDismissedPlanBannerIds());
+  for (const p of list) {
+    if (!dismissed.has(p.id)) return p;
+  }
+  return null;
+}
+
+/** Dzień planu pasujący do dzisiejszego weekday (Pon/Wt/…) */
+export function getTodayDayFromReceived(plan: ReceivedPlan): PlanDay | null {
+  const wd = ["Nd", "Pon", "Wt", "Śr", "Czw", "Pt", "Sob"][new Date().getDay()];
+  const days = plan.days || [];
+  const hit =
+    days.find((d) => (d.weekday || "").trim().startsWith(wd) && (d.exercises || []).length > 0) ||
+    days.find((d) => (d.exercises || []).length > 0) ||
+    null;
+  return hit;
+}
