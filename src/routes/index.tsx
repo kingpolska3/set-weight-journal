@@ -225,8 +225,8 @@ function Index() {
     setSession(next);
     toast.success(
       next.deload
-        ? "Dzień oznaczony jako Deload – trening na ok. 50%"
-        : "Deload wyłączony – normalny trening",
+        ? "Dzień oznaczony jako odpoczynek – trening na ok. 50%"
+        : "Odpoczynek wyłączony – normalny trening",
     );
   };
 
@@ -298,7 +298,7 @@ function Index() {
       })),
     };
     saveTemplates([...list, tpl]);
-    toast.success("Zapisano jako szablon (zakładka Narzędzia)");
+    toast.success("Zapisano trening na później (Narzędzia → szablony)");
   };
 
   const handleSessionPhoto = async (file?: File) => {
@@ -312,6 +312,22 @@ function Index() {
     () => daySummaryInsights(sessions, date, plan),
     [sessions, date, plan],
   );
+
+  const activeReceived = receivedPlans[0] ?? null;
+  const todayFromPlan = activeReceived ? getTodayDayFromReceived(activeReceived) : null;
+
+  const startFromReceivedToday = () => {
+    if (!activeReceived) return;
+    const { todayFilled } = activateReceivedPlan(activeReceived);
+    setSessions(loadSessions());
+    setPlan(loadPlan());
+    setReceivedPlans(loadReceivedPlans());
+    toast.success(
+      todayFilled
+        ? "Wstawiono trening z planu na dziś"
+        : "Aktywowano plan — sprawdź rozkład tygodnia",
+    );
+  };
 
   return (
     <main className="min-h-screen bg-background pb-24">
@@ -330,6 +346,94 @@ function Index() {
             {planForDate(date, plan)}
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">{formatDatePL(date)}</p>
+
+          {planBanner ? (
+            <div className="mt-3 rounded-xl border border-primary/40 bg-primary/10 p-3">
+              <p className="text-sm font-semibold text-foreground">
+                Trener zaktualizował plan
+              </p>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                „{planBanner.name}” — możesz zobaczyć zmiany i aktywować plan.
+              </p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    activateReceivedPlan(planBanner);
+                    setSessions(loadSessions());
+                    setPlan(loadPlan());
+                    dismissPlanBanner(planBanner.id);
+                    setPlanBanner(null);
+                    setReceivedPlans(loadReceivedPlans());
+                    toast.success("Plan aktywowany");
+                  }}
+                  className="rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground"
+                >
+                  Aktywuj plan
+                </button>
+                <Link
+                  to="/narzedzia"
+                  className="rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-foreground"
+                >
+                  Zobacz w Narzędziach
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => {
+                    dismissPlanBanner(planBanner.id);
+                    setPlanBanner(null);
+                  }}
+                  className="rounded-lg px-2 py-1.5 text-xs text-muted-foreground"
+                >
+                  Ukryj
+                </button>
+              </div>
+            </div>
+          ) : null}
+
+          {todayFromPlan && session.exercises.length === 0 && !session.rest ? (
+            <button
+              type="button"
+              onClick={startFromReceivedToday}
+              className="mt-3 flex w-full items-center justify-center gap-2 rounded-2xl bg-primary py-3.5 text-sm font-semibold text-primary-foreground"
+            >
+              <Play className="h-5 w-5" /> Zacznij trening z planu
+              {todayFromPlan.weekday || todayFromPlan.name
+                ? ` (${todayFromPlan.weekday || todayFromPlan.name})`
+                : ""}
+            </button>
+          ) : null}
+
+          {activeReceived ? (
+            <div className="mt-3 rounded-xl border border-border bg-card/80 p-3">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                Mój plan
+              </p>
+              <p className="mt-0.5 text-sm font-semibold text-foreground">{activeReceived.name}</p>
+              <p className="text-[11px] text-muted-foreground">
+                {(activeReceived.days || []).filter((d) => (d.exercises || []).length > 0).length} dni
+                z ćwiczeniami
+                {activeReceived.trainingDays?.length
+                  ? ` · ${activeReceived.trainingDays.join(", ")}`
+                  : ""}
+              </p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={startFromReceivedToday}
+                  className="rounded-lg bg-primary/15 px-2.5 py-1.5 text-[11px] font-semibold text-primary"
+                >
+                  Trening z planu
+                </button>
+                <Link
+                  to="/narzedzia"
+                  className="rounded-lg border border-border px-2.5 py-1.5 text-[11px] font-medium text-foreground"
+                >
+                  Szczegóły planu
+                </Link>
+              </div>
+            </div>
+          ) : null}
 
           <div ref={statsRef}>
             <div className="mt-3 flex items-center gap-3 rounded-xl border border-border bg-card px-3 py-2.5">
@@ -373,13 +477,13 @@ function Index() {
             <div className="mt-4 grid grid-cols-3 gap-2">
               <Stat label="Ćwiczenia" value={String(session.exercises.length)} />
               <Stat
-                label="Objętość"
+                label="Suma kg"
                 value={`${Math.round(summary.volume).toLocaleString("pl-PL")} kg`}
                 sub={
                   noProgress
                     ? session.rest
                       ? "dzień wolny"
-                      : "deload"
+                      : "odpoczynek"
                     : summary.prevDate
                       ? `${summary.volume - summary.prevVolume >= 0 ? "+" : "−"}${Math.abs(
                           Math.round(summary.volume - summary.prevVolume),
@@ -439,7 +543,7 @@ function Index() {
               onClick={saveAsTemplate}
               className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-card px-3 py-2 text-sm text-foreground transition-colors hover:border-primary"
             >
-              <Save className="h-4 w-4" /> Zapisz szablon
+              <Save className="h-4 w-4" /> Zapisz ten trening na później
             </button>
             <button
               onClick={toggleRestDay}
@@ -459,7 +563,7 @@ function Index() {
                   : "border-border bg-card text-foreground hover:border-primary"
               }`}
             >
-              <BatteryCharging className="h-4 w-4" /> {session.deload ? "Deload (50%)" : "Deload"}
+              <BatteryCharging className="h-4 w-4" /> {session.deload ? "Odpoczynek (50%)" : "Odpoczynek"}
             </button>
           </div>
         </div>
@@ -541,7 +645,7 @@ function Index() {
               <Play className="h-5 w-5" /> Rozpocznij pierwszy trening
             </button>
             <div className="mt-5 grid grid-cols-3 gap-2 text-left">
-              <Stat label="Objętość" value="0 kg" />
+              <Stat label="Suma kg" value="0 kg" />
               <Stat label="Treningi" value="0" />
               <Stat label="Rekordy" value="0" />
             </div>
