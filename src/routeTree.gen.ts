@@ -16,6 +16,7 @@ import { Route as NarzedziaRouteImport } from './routes/narzedzia'
 import { Route as PlanyRouteImport } from './routes/plany'
 import { Route as ProfilRouteImport } from './routes/profil'
 import { Route as RezerwacjeRouteImport } from './routes/rezerwacje'
+import { Route as TrenerRouteImport } from './routes/trener'
 import { Route as TreningPodopiecznyRouteImport } from './routes/trening-podopieczny'
 import { Route as VsRouteImport } from './routes/vs'
 import { Route as PlanyTreningRouteImport } from './routes/plany_.trening'
@@ -55,6 +56,11 @@ const RezerwacjeRoute = RezerwacjeRouteImport.update({
   path: '/rezerwacje',
   getParentRoute: () => rootRouteImport,
 } as any)
+const TrenerRoute = TrenerRouteImport.update({
+  id: '/trener',
+  path: '/trener',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const TreningPodopiecznyRoute = TreningPodopiecznyRouteImport.update({
   id: '/trening-podopieczny',
   path: '/trening-podopieczny',
@@ -79,6 +85,7 @@ export interface FileRoutesByFullPath {
   '/plany': typeof PlanyRoute
   '/profil': typeof ProfilRoute
   '/rezerwacje': typeof RezerwacjeRoute
+  '/trener': typeof TrenerRoute
   '/trening-podopieczny': typeof TreningPodopiecznyRoute
   '/vs': typeof VsRoute
   '/plany/trening': typeof PlanyTreningRoute
@@ -91,6 +98,7 @@ export interface FileRoutesByTo {
   '/plany': typeof PlanyRoute
   '/profil': typeof ProfilRoute
   '/rezerwacje': typeof RezerwacjeRoute
+  '/trener': typeof TrenerRoute
   '/trening-podopieczny': typeof TreningPodopiecznyRoute
   '/vs': typeof VsRoute
   '/plany/trening': typeof PlanyTreningRoute
@@ -104,6 +112,7 @@ export interface FileRoutesById {
   '/plany': typeof PlanyRoute
   '/profil': typeof ProfilRoute
   '/rezerwacje': typeof RezerwacjeRoute
+  '/trener': typeof TrenerRoute
   '/trening-podopieczny': typeof TreningPodopiecznyRoute
   '/vs': typeof VsRoute
   '/plany_/trening': typeof PlanyTreningRoute
@@ -118,6 +127,7 @@ export interface FileRouteTypes {
     | '/plany'
     | '/profil'
     | '/rezerwacje'
+    | '/trener'
     | '/trening-podopieczny'
     | '/vs'
     | '/plany/trening'
@@ -130,6 +140,7 @@ export interface FileRouteTypes {
     | '/plany'
     | '/profil'
     | '/rezerwacje'
+    | '/trener'
     | '/trening-podopieczny'
     | '/vs'
     | '/plany/trening'
@@ -142,6 +153,7 @@ export interface FileRouteTypes {
     | '/plany'
     | '/profil'
     | '/rezerwacje'
+    | '/trener'
     | '/trening-podopieczny'
     | '/vs'
     | '/plany_/trening'
@@ -155,6 +167,7 @@ export interface RootRouteChildren {
   PlanyRoute: typeof PlanyRoute
   ProfilRoute: typeof ProfilRoute
   RezerwacjeRoute: typeof RezerwacjeRoute
+  TrenerRoute: typeof TrenerRoute
   TreningPodopiecznyRoute: typeof TreningPodopiecznyRoute
   VsRoute: typeof VsRoute
   PlanyTreningRoute: typeof PlanyTreningRoute
@@ -211,6 +224,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof RezerwacjeRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/trener': {
+      id: '/trener'
+      path: '/trener'
+      fullPath: '/trener'
+      preLoaderRoute: typeof TrenerRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/trening-podopieczny': {
       id: '/trening-podopieczny'
       path: '/trening-podopieczny'
@@ -243,6 +263,7 @@ const rootRouteChildren: RootRouteChildren = {
   PlanyRoute: PlanyRoute,
   ProfilRoute: ProfilRoute,
   RezerwacjeRoute: RezerwacjeRoute,
+  TrenerRoute: TrenerRoute,
   TreningPodopiecznyRoute: TreningPodopiecznyRoute,
   VsRoute: VsRoute,
   PlanyTreningRoute: PlanyTreningRoute,
