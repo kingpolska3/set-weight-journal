@@ -237,8 +237,8 @@ function Index() {
     setSession(next);
     toast.success(
       next.deload
-        ? "Dzień oznaczony jako odpoczynek – trening na ok. 50%"
-        : "Odpoczynek wyłączony – normalny trening",
+        ? "Dzień oznaczony jako Deload – trening na ok. 50%"
+        : "Deload wyłączony – normalny trening",
     );
   };
 
@@ -495,7 +495,7 @@ function Index() {
                   noProgress
                     ? session.rest
                       ? "dzień wolny"
-                      : "odpoczynek"
+                      : "deload"
                     : summary.prevDate
                       ? `${summary.volume - summary.prevVolume >= 0 ? "+" : "−"}${Math.abs(
                           Math.round(summary.volume - summary.prevVolume),
@@ -575,7 +575,7 @@ function Index() {
                   : "border-border bg-card text-foreground hover:border-primary"
               }`}
             >
-              <BatteryCharging className="h-4 w-4" /> {session.deload ? "Odpoczynek (50%)" : "Odpoczynek"}
+              <BatteryCharging className="h-4 w-4" /> {session.deload ? "Deload (50%)" : "Deload"}
             </button>
           </div>
         </div>
