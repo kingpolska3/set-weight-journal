@@ -1,12 +1,4 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
-import {
-  activateReceivedPlan,
-  dismissPlanBanner,
-  getNewReceivedPlanForBanner,
-  getTodayDayFromReceived,
-  loadReceivedPlans,
-  type ReceivedPlan,
-} from "@/lib/received-plans";
+import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Ban,
@@ -90,8 +82,6 @@ function Index() {
   const statsRef = useRef<HTMLDivElement>(null);
   const [now, setNow] = useState(() => Date.now());
   const [showFloatingTimer, setShowFloatingTimer] = useState(false);
-  const [receivedPlans, setReceivedPlans] = useState<ReceivedPlan[]>([]);
-  const [planBanner, setPlanBanner] = useState<ReceivedPlan | null>(null);
   const { user } = useAuth();
 
   useEffect(() => {
@@ -100,8 +90,6 @@ function Index() {
     ensureFreshStart();
     setSessions(loadSessions());
     setPlan(loadPlan());
-    setReceivedPlans(loadReceivedPlans());
-    setPlanBanner(getNewReceivedPlanForBanner());
     setLoaded(true);
   }, []);
 
@@ -489,7 +477,7 @@ function Index() {
             <div className="mt-4 grid grid-cols-3 gap-2">
               <Stat label="Ćwiczenia" value={String(session.exercises.length)} />
               <Stat
-                label="Suma kg"
+                label="Objętość"
                 value={`${Math.round(summary.volume).toLocaleString("pl-PL")} kg`}
                 sub={
                   noProgress
@@ -555,7 +543,7 @@ function Index() {
               onClick={saveAsTemplate}
               className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-card px-3 py-2 text-sm text-foreground transition-colors hover:border-primary"
             >
-              <Save className="h-4 w-4" /> Zapisz szablon
+              <Save className="h-4 w-4" /> Zapisz ten trening na później
             </button>
             <button
               onClick={toggleRestDay}
@@ -565,7 +553,7 @@ function Index() {
                   : "border-border bg-card text-foreground hover:border-primary"
               }`}
             >
-              <Ban className="h-4 w-4" /> {session.rest ? "Dzień bez treningu" : "Bez treningu"}
+              <Ban className="h-4 w-4" /> Bez treningu
             </button>
             <button
               onClick={toggleDeloadDay}
@@ -575,7 +563,7 @@ function Index() {
                   : "border-border bg-card text-foreground hover:border-primary"
               }`}
             >
-              <BatteryCharging className="h-4 w-4" /> {session.deload ? "Deload (50%)" : "Deload"}
+              <BatteryCharging className="h-4 w-4" /> Deload
             </button>
           </div>
         </div>
@@ -586,7 +574,7 @@ function Index() {
         {session.rest ? (
           <div className="mb-4 flex items-center gap-2 rounded-2xl border border-primary/40 bg-card p-4 text-sm text-foreground">
             <Ban className="h-4 w-4 shrink-0 text-primary" />
-            Ten dzień jest oznaczony jako <strong>bez treningu</strong>. Odznacz przycisk „Dzień bez
+            Ten dzień jest oznaczony jako <strong>bez treningu</strong>. Odznacz przycisk „Bez
             treningu”, żeby wrócić do zapisywania ćwiczeń.
           </div>
         ) : null}
@@ -657,7 +645,7 @@ function Index() {
               <Play className="h-5 w-5" /> Rozpocznij pierwszy trening
             </button>
             <div className="mt-5 grid grid-cols-3 gap-2 text-left">
-              <Stat label="Suma kg" value="0 kg" />
+              <Stat label="Objętość" value="0 kg" />
               <Stat label="Treningi" value="0" />
               <Stat label="Rekordy" value="0" />
             </div>
