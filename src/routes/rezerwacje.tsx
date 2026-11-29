@@ -85,6 +85,8 @@ function BookingsPage() {
   const { user, loading } = useAuth();
   const { isTrainer: trainerUnlocked } = useTrainerAccess(user?.id);
   const [tab, setTab] = useState<"book" | "manage" | "mine">("book");
+  /** Kreator rezerwacji: 1 trener → 2 dzień → 3 godzina */
+  const [bookStep, setBookStep] = useState<1 | 2 | 3>(1);
   const [avail, setAvail] = useState<TrainerAvailability | null>(null);
   const [trainerBookings, setTrainerBookings] = useState<Booking[]>([]);
   const [myBookings, setMyBookings] = useState<Booking[]>([]);
@@ -386,9 +388,37 @@ function BookingsPage() {
         {/* ——— REZERWUJ ——— */}
         {tab === "book" ? (
           <div className="space-y-4">
+            <div className="flex gap-2">
+              {(
+                [
+                  [1, "1. Trener"],
+                  [2, "2. Dzień"],
+                  [3, "3. Godzina"],
+                ] as const
+              ).map(([n, label]) => (
+                <button
+                  key={n}
+                  type="button"
+                  onClick={() => {
+                    if (n === 1) setBookStep(1);
+                    else if (n === 2 && selectedTrainerId) setBookStep(2);
+                    else if (n === 3 && selectedTrainerId && selectedDate) setBookStep(3);
+                  }}
+                  className={`flex-1 rounded-lg px-2 py-1.5 text-[11px] font-semibold ${
+                    bookStep === n
+                      ? "bg-primary text-primary-foreground"
+                      : "bg-secondary text-muted-foreground"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            {(bookStep === 1 || !selectedTrainerId) ? (
             <div className="rounded-2xl border border-border bg-card p-4 space-y-3">
               <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-                Wybierz trenera
+                Krok 1 · Wybierz trenera
               </p>
               {trainers.length === 0 ? (
                 <p className="text-sm text-muted-foreground">
@@ -408,6 +438,7 @@ function BookingsPage() {
                         setSelectedTrainerId(t.trainerId);
                         setSelectedDate("");
                         setSelectedLocation("");
+                        setBookStep(2);
                       }}
                       className={`rounded-full px-3 py-1.5 text-sm ${
                         selectedTrainerId === t.trainerId
@@ -425,8 +456,9 @@ function BookingsPage() {
                 </div>
               )}
             </div>
+            ) : null}
 
-            {selectedTrainer ? (
+            {selectedTrainer && bookStep >= 2 ? (
               <>
                 <div className="rounded-2xl border border-border bg-card p-4 space-y-2">
                   <p className="text-sm text-foreground">
@@ -452,7 +484,7 @@ function BookingsPage() {
 
                 <div className="rounded-2xl border border-border bg-card p-4 space-y-3">
                   <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-                    Dzień
+                    Krok 2 · Dzień
                   </p>
                   {dayOptions.length === 0 ? (
                     <p className="text-sm text-muted-foreground">Brak wolnych dni w najbliższym czasie.</p>
@@ -464,7 +496,10 @@ function BookingsPage() {
                           <button
                             key={d.date}
                             type="button"
-                            onClick={() => setSelectedDate(d.date)}
+                            onClick={() => {
+                              setSelectedDate(d.date);
+                              if (!d.blocked) setBookStep(3);
+                            }}
                             title={
                               d.blocked
                                 ? d.reason
@@ -532,10 +567,10 @@ function BookingsPage() {
                   </div>
                 ) : null}
 
-                {selectedDate ? (
+                {selectedDate && bookStep >= 3 ? (
                   <div className="rounded-2xl border border-border bg-card p-4 space-y-3">
                     <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-                      Godzina · {weekdayPL(selectedDate)} {formatDatePL(selectedDate)}
+                      Krok 3 · Godzina · {weekdayPL(selectedDate)} {formatDatePL(selectedDate)}
                     </p>
                     {activeLocations(selectedTrainer).length > 1 && !selectedLocation ? (
                       <p className="text-sm text-amber-400/90">
