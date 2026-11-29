@@ -10,6 +10,7 @@ import {
   FileDown,
   Inbox,
   LayoutGrid,
+  Lightbulb,
   Plus,
   Timer,
   Trash2,
@@ -34,6 +35,7 @@ import {
   type SoundKey,
 } from "@/lib/rest-settings";
 import { flushSync, touchSettingsLocal } from "@/lib/cloud-sync";
+import { loadTipsEnabled, saveTipsEnabled } from "@/lib/tip-settings";
 import { useAuth } from "@/hooks/useAuth";
 import {
   downloadFile,
@@ -95,6 +97,9 @@ function ToolsPage() {
   const [restEnabled, setRestEnabled] = useState(() =>
     typeof window !== "undefined" ? loadRestEnabled() : true,
   );
+  const [tipsEnabled, setTipsEnabled] = useState(() =>
+    typeof window !== "undefined" ? loadTipsEnabled() : true,
+  );
 
   useEffect(() => {
     setTemplates(loadTemplates());
@@ -109,6 +114,7 @@ function ToolsPage() {
     }
     if (typeof window !== "undefined") {
       setRestEnabled(loadRestEnabled());
+      setTipsEnabled(loadTipsEnabled());
     }
     setLoaded(true);
   }, []);
@@ -122,6 +128,21 @@ function ToolsPage() {
       if (user?.id) void flushSync(user.id);
     }
     toast.success(next ? "Włączono timery przerw" : "Wyłączono timery przerw");
+  };
+
+  const toggleTipsEnabled = () => {
+    const next = !tipsEnabled;
+    setTipsEnabled(next);
+    if (typeof window !== "undefined") {
+      saveTipsEnabled(next);
+      touchSettingsLocal();
+      if (user?.id) void flushSync(user.id);
+    }
+    toast.success(
+      next
+        ? "Włączono sekcję „Na dzisiejszy trening”"
+        : "Wyłączono sekcję „Na dzisiejszy trening”",
+    );
   };
 
   useEffect(() => {
@@ -644,6 +665,53 @@ function ToolsPage() {
                 Powiadomienie systemowe
               </label>
             </div>
+          </div>
+        </div>
+
+        <div className="overflow-hidden rounded-2xl border border-border bg-card">
+          <div className="flex items-center gap-3 px-4 py-3">
+            <button
+              type="button"
+              onClick={toggleTipsEnabled}
+              title={
+                tipsEnabled
+                  ? "Wyłącz podpowiedzi pod ćwiczeniami"
+                  : "Włącz podpowiedzi pod ćwiczeniami"
+              }
+              aria-label="Przełącz sekcję Na dzisiejszy trening"
+              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition-colors ${
+                tipsEnabled
+                  ? "bg-primary/15 text-primary hover:bg-primary/25"
+                  : "bg-muted text-muted-foreground opacity-60 hover:bg-muted/80"
+              }`}
+            >
+              <Lightbulb className="h-4.5 w-4.5" />
+            </button>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2">
+                <h2 className="text-sm font-semibold text-foreground">Na dzisiejszy trening</h2>
+                {!tipsEnabled && (
+                  <span className="rounded-md bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+                    Wyłączone
+                  </span>
+                )}
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Podpowiedzi progresji i zakres pod każdym ćwiczeniem w dzienniku. Kliknij ikonę, aby
+                włączyć lub wyłączyć.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={toggleTipsEnabled}
+              className={`rounded-full px-3 py-1 text-xs font-semibold ${
+                tipsEnabled
+                  ? "bg-primary text-primary-foreground"
+                  : "bg-secondary text-muted-foreground"
+              }`}
+            >
+              {tipsEnabled ? "Wł." : "Wył."}
+            </button>
           </div>
         </div>
 
