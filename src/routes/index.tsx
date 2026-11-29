@@ -1,4 +1,12 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import {
+  activateReceivedPlan,
+  dismissPlanBanner,
+  getNewReceivedPlanForBanner,
+  getTodayDayFromReceived,
+  loadReceivedPlans,
+  type ReceivedPlan,
+} from "@/lib/received-plans";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Ban,
@@ -82,6 +90,8 @@ function Index() {
   const statsRef = useRef<HTMLDivElement>(null);
   const [now, setNow] = useState(() => Date.now());
   const [showFloatingTimer, setShowFloatingTimer] = useState(false);
+  const [receivedPlans, setReceivedPlans] = useState<ReceivedPlan[]>([]);
+  const [planBanner, setPlanBanner] = useState<ReceivedPlan | null>(null);
   const { user } = useAuth();
 
   useEffect(() => {
@@ -90,6 +100,8 @@ function Index() {
     ensureFreshStart();
     setSessions(loadSessions());
     setPlan(loadPlan());
+    setReceivedPlans(loadReceivedPlans());
+    setPlanBanner(getNewReceivedPlanForBanner());
     setLoaded(true);
   }, []);
 
