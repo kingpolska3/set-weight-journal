@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Ban,
@@ -18,6 +18,14 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { AppNav } from "@/components/AppNav";
+import {
+  activateReceivedPlan,
+  dismissPlanBanner,
+  getNewReceivedPlanForBanner,
+  getTodayDayFromReceived,
+  loadReceivedPlans,
+  type ReceivedPlan,
+} from "@/lib/received-plans";
 import { useAuth } from "@/hooks/useAuth";
 import {
   WORKOUTS_UPDATED,
@@ -83,6 +91,8 @@ function Index() {
   const [now, setNow] = useState(() => Date.now());
   const [showFloatingTimer, setShowFloatingTimer] = useState(false);
   const { user } = useAuth();
+  const [receivedPlans, setReceivedPlans] = useState<ReceivedPlan[]>([]);
+  const [planBanner, setPlanBanner] = useState<ReceivedPlan | null>(null);
 
   useEffect(() => {
     const cleanStart = new URLSearchParams(window.location.search).get("nowy") === "1";
@@ -90,6 +100,8 @@ function Index() {
     ensureFreshStart();
     setSessions(loadSessions());
     setPlan(loadPlan());
+    setReceivedPlans(loadReceivedPlans());
+    setPlanBanner(getNewReceivedPlanForBanner());
     setLoaded(true);
   }, []);
 
