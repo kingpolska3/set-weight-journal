@@ -96,21 +96,79 @@ function savePrivateNote(planId: string, text: string) {
   }
 }
 
+function startOfWeekISO(d = new Date()): string {
+  const x = new Date(d);
+  const day = (x.getDay() + 6) % 7; // Pon=0
+  x.setDate(x.getDate() - day);
+  x.setHours(0, 0, 0, 0);
+  const y = x.getFullYear();
+  const m = String(x.getMonth() + 1).padStart(2, "0");
+  const dd = String(x.getDate()).padStart(2, "0");
+  return `${y}-${m}-${dd}`;
+}
+
+function todayISOLocal(): string {
+  const x = new Date();
+  const y = x.getFullYear();
+  const m = String(x.getMonth() + 1).padStart(2, "0");
+  const dd = String(x.getDate()).padStart(2, "0");
+  return `${y}-${m}-${dd}`;
+}
+
+function daysSince(dateISO: string | undefined): number | null {
+  if (!dateISO) return null;
+  const a = new Date(dateISO + "T12:00:00");
+  const b = new Date();
+  b.setHours(12, 0, 0, 0);
+  return Math.floor((b.getTime() - a.getTime()) / 86400000);
+}
+
+function clientMatchesBooking(plan: PlanRow, b: Booking): boolean {
+  const name = (plan.data.name || "").toLowerCase().trim();
+  return (
+    b.clientId === plan.id ||
+    (!!name && (b.clientName || "").toLowerCase().trim() === name)
+  );
+}
+
 function statusForClient(
   plan: PlanRow,
   sessions: ClientSession[],
   bookings: Booking[],
-): { label: string; tone: string } {
+): { label: string; tone: string; line: string } {
   const hasDays = (plan.data.days ?? []).some((d) => (d.exercises ?? []).length > 0);
-  const pending = bookings.some(
-    (b) =>
-      b.status === "pending" &&
-      (b.clientName || "").toLowerCase() === (plan.data.name || "").toLowerCase(),
-  );
-  if (pending) return { label: "Oczekuje na rezerwację", tone: "text-amber-500" };
-  if (!hasDays) return { label: "Brak planu", tone: "text-muted-foreground" };
-  if (sessions.length === 0) return { label: "Plan aktywny · brak sesji", tone: "text-primary" };
-  return { label: "Plan aktywny", tone: "text-primary" };
+  const weekStart = startOfWeekISO();
+  const sessionsThisWeek = sessions.filter((s) => s.date >= weekStart).length;
+  const last = sessions[0];
+  const lastLabel = last ? shortDatePL(last.date) : "—";
+  const idle = daysSince(last?.date);
+  const nextBooking = bookings
+    .filter(
+      (b) =>
+        clientMatchesBooking(plan, b) &&
+        (b.status === "pending" || b.status === "confirmed") &&
+        b.date >= todayISOLocal(),
+    )
+    .sort((a, b) => (a.date + String(a.startMin)).localeCompare(b.date + String(b.startMin)))[0];
+  const bookingBit = nextBooking
+    ? `najbliższa rez.: ${formatDatePL(nextBooking.date)} ${minutesToLabel(nextBooking.startMin)}`
+    : "brak rezerwacji";
+  const weekBit =
+    sessionsThisWeek > 0
+      ? `ten tydzień: ${sessionsThisWeek}×`
+      : hasDays
+        ? "ten tydzień: brak treningu"
+        : "brak planu";
+  const line = `Ostatni: ${lastLabel} · ${weekBit} · ${bookingBit}`;
+
+  if (nextBooking?.status === "pending")
+    return { label: "Oczekuje na rezerwację", tone: "text-amber-500", line };
+  if (!hasDays) return { label: "Brak planu", tone: "text-muted-foreground", line };
+  if (sessions.length === 0) return { label: "Plan aktywny · brak sesji", tone: "text-primary", line };
+  if (idle !== null && idle >= 7)
+    return { label: `Brak aktywności ${idle} dni`, tone: "text-amber-500", line };
+  if (sessionsThisWeek > 0) return { label: "Aktywny w tym tygodniu", tone: "text-primary", line };
+  return { label: "Plan aktywny", tone: "text-primary", line };
 }
 
 function TrainerPanelPage() {
@@ -386,7 +444,7 @@ function TrainerPanelPage() {
             publishing={publishing}
           />
         ) : tab === "kalendarz" ? (
-          <KalendarzTab bookings={bookings} />
+          <KalendarzTab bookings={bookings} plans={plans} sessions={allSessions} />
         ) : tab === "sesje" ? (
           <SesjeTab sessions={allSessions} plans={plans} />
         ) : (
@@ -416,6 +474,13 @@ function TrainerPanelPage() {
                 <p className="mt-0.5 text-xs text-muted-foreground">
                   Wybierz dzień z planu albo wolny trening
                 </p>
+                {(notes[startPickPlan.id] || "").trim() ? (
+                  <p className="mt-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5 text-[11px] text-amber-200">
+                    <span className="font-semibold">Notatka: </span>
+                    {(notes[startPickPlan.id] || "").trim().slice(0, 220)}
+                    {(notes[startPickPlan.id] || "").trim().length > 220 ? "…" : ""}
+                  </p>
+                ) : null}
               </div>
               <button
                 type="button"
@@ -552,7 +617,6 @@ function PodopieczniTab({
         <ul className="space-y-3">
           {plans.map((plan) => {
             const sessions = allSessions.filter((s) => s.planId === plan.id);
-            const last = sessions[0];
             const st = statusForClient(plan, sessions, bookings);
             return (
               <li
@@ -573,12 +637,9 @@ function PodopieczniTab({
                     </div>
                     <ChevronRight className="mt-1 h-4 w-4 shrink-0 text-muted-foreground" />
                   </div>
-                  <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px]">
-                    <span className={`font-medium ${st.tone}`}>{st.label}</span>
-                    <span className="text-muted-foreground">
-                      · Ostatni trening:{" "}
-                      {last ? shortDatePL(last.date) : "—"}
-                    </span>
+                  <div className="mt-2 space-y-0.5 text-[11px]">
+                    <p className={`font-medium ${st.tone}`}>{st.label}</p>
+                    <p className="text-muted-foreground">{st.line}</p>
                   </div>
                 </button>
                 <div className="mt-3 flex flex-wrap gap-1.5">
@@ -911,19 +972,111 @@ function Stat({ label, value }: { label: string; value: string }) {
   );
 }
 
-function KalendarzTab({ bookings }: { bookings: Booking[] }) {
+function KalendarzTab({
+  bookings,
+  plans,
+  sessions,
+}: {
+  bookings: Booking[];
+  plans: PlanRow[];
+  sessions: ClientSession[];
+}) {
+  const today = todayISOLocal();
+  const weekStart = startOfWeekISO();
   const list = [...bookings].sort((a, b) =>
     (a.date + String(a.startMin)).localeCompare(b.date + String(b.startMin)),
   );
   const upcoming = list.filter(
-    (b) => b.status === "pending" || b.status === "confirmed",
+    (b) => (b.status === "pending" || b.status === "confirmed") && b.date >= today,
   );
-  const past = list.filter(
-    (b) => b.status === "declined" || b.status === "cancelled" || b.status === "completed",
+
+  const weekdayNames = ["Nd", "Pon", "Wt", "Śr", "Czw", "Pt", "Sob"];
+  const todayWd = weekdayNames[new Date().getDay()];
+
+  const todayFromPlan = plans.filter((p) =>
+    (p.data.days ?? []).some((d) => {
+      const wd = (d.weekday || "").trim();
+      return wd && wd.startsWith(todayWd) && (d.exercises ?? []).length > 0;
+    }),
   );
+  const todayBookings = upcoming.filter((b) => b.date === today);
+  const inactive = plans
+    .map((p) => {
+      const last = sessions.filter((s) => s.planId === p.id)[0];
+      const idle = daysSince(last?.date);
+      return { plan: p, idle, last };
+    })
+    .filter((x) => x.idle === null || x.idle >= 7)
+    .sort((a, b) => (b.idle ?? 999) - (a.idle ?? 999));
+
+  const weekSessions = sessions.filter((s) => s.date >= weekStart);
 
   return (
     <div className="space-y-4">
+      <section className="rounded-2xl border border-border bg-card p-4">
+        <h2 className="text-sm font-semibold text-foreground">Dziś ({todayWd})</h2>
+        <div className="mt-2 space-y-2">
+          {todayBookings.length === 0 && todayFromPlan.length === 0 ? (
+            <p className="text-xs text-muted-foreground">Brak rezerwacji i dni planu na dziś.</p>
+          ) : null}
+          {todayBookings.map((b) => (
+            <div key={b.id} className="rounded-lg border border-border/70 px-3 py-2 text-xs">
+              <p className="font-medium text-foreground">
+                {minutesToLabel(b.startMin)} · {b.clientName}
+              </p>
+              <p className="text-muted-foreground">
+                Rezerwacja · {BOOKING_STATUS_LABEL[b.status] ?? b.status}
+              </p>
+            </div>
+          ))}
+          {todayFromPlan.map((p) => (
+            <div key={p.id} className="rounded-lg border border-border/70 px-3 py-2 text-xs">
+              <p className="font-medium text-foreground">{p.data.name || "Podopieczny"}</p>
+              <p className="text-muted-foreground">Dzień z planu na {todayWd}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section className="rounded-2xl border border-border bg-card p-4">
+        <h2 className="text-sm font-semibold text-foreground">Ten tydzień</h2>
+        <p className="mt-1 text-xs text-muted-foreground">
+          Zalogowane sesje: {weekSessions.length} · Nadchodzące rezerwacje: {upcoming.length}
+        </p>
+        {weekSessions.length === 0 ? (
+          <p className="mt-2 text-xs text-muted-foreground">Jeszcze brak sesji w tym tygodniu.</p>
+        ) : (
+          <ul className="mt-2 space-y-1.5">
+            {weekSessions.slice(0, 12).map((s) => (
+              <li key={s.id} className="text-xs text-muted-foreground">
+                <span className="font-medium text-foreground">{shortDatePL(s.date)}</span>
+                {" · "}
+                {s.clientName}
+                {s.dayName ? ` · ${s.dayName}` : ""}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section className="rounded-2xl border border-border bg-card p-4">
+        <h2 className="text-sm font-semibold text-foreground">Bez aktywności (≥ 7 dni)</h2>
+        {inactive.length === 0 ? (
+          <p className="mt-2 text-xs text-muted-foreground">Wszyscy mieli niedawno trening lub są nowi z sesją.</p>
+        ) : (
+          <ul className="mt-2 space-y-1.5">
+            {inactive.map(({ plan, idle, last }) => (
+              <li key={plan.id} className="text-xs text-muted-foreground">
+                <span className="font-medium text-foreground">{plan.data.name || "Bez nazwy"}</span>
+                {" · "}
+                {idle === null ? "brak sesji" : `${idle} dni temu`}
+                {last ? ` (${shortDatePL(last.date)})` : ""}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
       <Link
         to="/rezerwacje"
         className="flex items-center justify-between rounded-xl border border-border bg-card px-4 py-3 text-sm text-foreground"
@@ -934,7 +1087,7 @@ function KalendarzTab({ bookings }: { bookings: Booking[] }) {
 
       <section>
         <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-          Nadchodzące
+          Nadchodzące rezerwacje
         </h2>
         {upcoming.length === 0 ? (
           <p className="mt-2 text-xs text-muted-foreground">Brak nadchodzących terminów.</p>
@@ -946,19 +1099,6 @@ function KalendarzTab({ bookings }: { bookings: Booking[] }) {
           </ul>
         )}
       </section>
-
-      {past.length > 0 && (
-        <section>
-          <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-            Archiwum
-          </h2>
-          <ul className="mt-2 space-y-2">
-            {past.slice(0, 10).map((b) => (
-              <BookingRow key={b.id} b={b} />
-            ))}
-          </ul>
-        </section>
-      )}
     </div>
   );
 }
