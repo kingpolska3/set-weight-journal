@@ -310,7 +310,7 @@ function Index() {
       })),
     };
     saveTemplates([...list, tpl]);
-    toast.success("Zapisano trening na później (Narzędzia → szablony)");
+    toast.success("Zapisano jako szablon (zakładka Narzędzia)");
   };
 
   const handleSessionPhoto = async (file?: File) => {
@@ -555,7 +555,7 @@ function Index() {
               onClick={saveAsTemplate}
               className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-card px-3 py-2 text-sm text-foreground transition-colors hover:border-primary"
             >
-              <Save className="h-4 w-4" /> Zapisz ten trening na później
+              <Save className="h-4 w-4" /> Zapisz szablon
             </button>
             <button
               onClick={toggleRestDay}
