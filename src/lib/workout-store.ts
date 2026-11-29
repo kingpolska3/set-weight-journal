@@ -435,31 +435,154 @@ const has = (n: string, ...words: string[]) => words.some((w) => n.includes(w));
 
 export function exerciseProfile(name: string): ExerciseProfile {
   const n = name.toLowerCase();
-  const unilateral = has(n, "jednorącz", "jednonóż");
+  const unilateral = has(n, "jednorącz", "jednonóż", "single-arm", "single arm", "1-arm");
 
   // Smith – jak sztanga
   if (has(n, "smith")) {
-    if (has(n, "przysiad", "hack", "wypychanie"))
+    if (has(n, "przysiad", "hack", "wypychanie", "hip thrust", "wyprost bioder"))
       return { kind: "przysiad/martwy ciąg", repRange: [6, 10], step: 5, unilateral };
-    if (has(n, "wyciskanie", "ława", "ławka", "military", "ohp", "decline", "skośn", "płask"))
+    if (has(n, "wyciskanie", "ława", "ławka", "military", "ohp", "decline", "skośn", "płask", "press"))
       return { kind: "wyciskanie", repRange: [6, 10], step: 2.5, unilateral };
   }
 
-  if (has(n, "brzuch", "spięcia", "plank", "deska", "allahy", "nogi w zwisie", "russian"))
+  // Brzuch / core
+  if (
+    has(
+      n,
+      "brzuch",
+      "spięcia",
+      "plank",
+      "deska",
+      "allahy",
+      "nogi w zwisie",
+      "russian",
+      "crunch",
+      "sit-up",
+      "sit up",
+      "mountain climber",
+      "ab wheel",
+      "roller",
+      "vacuum",
+    )
+  )
     return { kind: "brzuch", repRange: [12, 20], step: 2.5, unilateral };
 
-  // Wyciąg / brama / butterfly – zanim złapie ogólne "ściąganie"
-  if (has(n, "wyciąg", "brama", "bram", "butterfly", "pec deck", "peck", "maszyn"))
+  // Łydki
+  if (has(n, "łydk", "lydk", "calf", "wspięcia na palce", "wspiecia na palce"))
+    return { kind: "izolacja", repRange: [12, 20], step: 5, unilateral };
+
+  // Barki – izolacje wyżej powtórzeń; military/OHP łapie wyciskanie niżej
+  if (
+    has(n, "wznosy", "side raise", "lateral raise", "front raise", "face pull", "odwodzenie", "rotacja zewnętrzna", "rotacja wewnętrzna") &&
+    !has(n, "wyciskanie", "military", "ohp")
+  )
+    return { kind: "izolacja", repRange: [12, 15], step: 1, unilateral };
+
+  // Biceps / triceps izolacje
+  if (
+    has(
+      n,
+      "uginanie przedramion",
+      "uginanie ramion",
+      "biceps",
+      "młotkowe",
+      "hammer curl",
+      "curl",
+      "prostowanie ramion",
+      "triceps",
+      "kickback",
+      "pushdown",
+      "francuskie",
+      "skull",
+    ) &&
+    !has(n, "wyciskanie", "podciąganie", "wiosłowanie")
+  )
+    return { kind: "izolacja", repRange: [10, 15], step: 1, unilateral };
+
+  // Rozpiętki / fly – izolacja klatki
+  if (has(n, "rozpiętk", "rozpietk", "fly", "flies", "pec deck", "butterfly", "crossover"))
+    return { kind: "izolacja", repRange: [10, 15], step: 2.5, unilateral };
+
+  // Ciężkie ruchy nóg / tył
+  if (
+    has(
+      n,
+      "przysiad",
+      "martwy",
+      "hack",
+      "wykrok",
+      "suwnic",
+      "wypychanie",
+      "leg press",
+      "hip thrust",
+      "wyprost bioder",
+      "rumuński",
+      "good morning",
+      "split squat",
+      "bułgarsk",
+      "bulgarsk",
+    )
+  )
+    return { kind: "przysiad/martwy ciąg", repRange: [6, 10], step: 5, unilateral };
+
+  // Maszyny nóg izolowane
+  if (has(n, "prostowanie nóg", "uginanie nóg", "leg extension", "leg curl", "adductor", "abductor", "przywodz", "odwodz"))
     return { kind: "maszyna/wyciąg", repRange: [10, 15], step: 2.5, unilateral };
 
-  if (has(n, "przysiad", "martwy", "hack", "wykrok", "suwnic", "prostowanie nóg", "uginanie nóg", "wypychanie"))
-    return { kind: "przysiad/martwy ciąg", repRange: [6, 10], step: 5, unilateral };
-  if (has(n, "wyciskanie", "ława", "ławka", "military", "ohp", "pompki"))
+  // Wyciskania
+  if (
+    has(
+      n,
+      "wyciskanie",
+      "bench press",
+      "ława",
+      "ławka",
+      "military",
+      "ohp",
+      "overhead press",
+      "pompki",
+      "push-up",
+      "push up",
+      "dip",
+      "dipy",
+      "floor press",
+    )
+  )
     return { kind: "wyciskanie", repRange: [6, 10], step: 2.5, unilateral };
-  if (has(n, "wiosłowanie", "podciąganie", "ściąganie", "przyciąganie"))
+
+  // Plecy – ciągi
+  if (
+    has(
+      n,
+      "wiosłowanie",
+      "podciąganie",
+      "ściąganie",
+      "przyciąganie",
+      "pulldown",
+      "pull-up",
+      "pull up",
+      "chin-up",
+      "chin up",
+      "row",
+      "penlay",
+      "seal row",
+      "pullover",
+    )
+  )
     return { kind: "wiosłowanie/podciąganie", repRange: [8, 12], step: 2.5, unilateral };
 
+  // Wyciąg / maszyna ogólnie (po konkretnych regułach)
+  if (has(n, "wyciąg", "brama", "bram", "cable", "maszyn", "machine"))
+    return { kind: "maszyna/wyciąg", repRange: [10, 15], step: 2.5, unilateral };
+
   return { kind: "izolacja", repRange: [10, 15], step: 2.5, unilateral };
+}
+
+/** Czy tekst zakresu wygląda na automatyczny (nie ręczny z planu). */
+export function isAutoRepRange(raw?: string): boolean {
+  if (!raw?.trim()) return true;
+  const t = raw.trim().replace(/-/g, "–").replace(/\s/g, "");
+  return ["6–10", "8–12", "10–15", "12–15", "12–20"].includes(t);
 }
 
 /**
