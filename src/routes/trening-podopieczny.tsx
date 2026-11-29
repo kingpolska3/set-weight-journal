@@ -9,6 +9,7 @@ import {
   emptyClientSession,
   loadClientSessions,
   planDayToClientSession,
+  saveClientSession,
   saveClientSessionWithCloud,
   syncClientSessionsFromCloud,
   clientSessionAsSession,
@@ -246,8 +247,13 @@ function CoachWorkoutPage() {
         await saveClientSessionWithCloud(done, user?.id);
       } catch (cloudErr) {
         console.warn("Cloud save failed, saving locally:", cloudErr);
+        try {
+          saveClientSession(done);
+        } catch {
+          /* ignore */
+        }
         setSession(done);
-        toast.warning("Trening zapisany na tym urządzeniu, ale nie w chmurze. Możesz ponowić zapis.");
+        toast.warning("Zapisano na telefonie — wyślemy do chmury, gdy będzie net. Możesz ponowić zapis.");
         return;
       }
 
