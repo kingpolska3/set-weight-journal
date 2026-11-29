@@ -1011,13 +1011,24 @@ function ClientEditor({
                 {d.exercises.length} ćw. · {Math.round(dayTonnage)} kg
               </span>
               {!readOnly ? (
-                <button
-                  onClick={() => setDays(client.days.filter((x) => x.id !== d.id))}
-                  aria-label="Usuń dzień"
-                  className="p-1.5 text-muted-foreground hover:text-danger"
-                >
-                  <Trash2 className="h-4 w-4" />
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={() => copyDay(d.id)}
+                    aria-label="Kopiuj dzień"
+                    title="Kopiuj ćwiczenia do innego dnia"
+                    className="p-1.5 text-muted-foreground hover:text-primary"
+                  >
+                    <Copy className="h-4 w-4" />
+                  </button>
+                  <button
+                    onClick={() => setDays(client.days.filter((x) => x.id !== d.id))}
+                    aria-label="Usuń dzień"
+                    className="p-1.5 text-muted-foreground hover:text-danger"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </>
               ) : null}
             </div>
 
