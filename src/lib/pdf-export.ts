@@ -8,8 +8,8 @@ import {
   formatRepsOrTime,
 } from "./workout-store";
 
-function esc(text: string): string {
-  return text.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c] ?? c);
+function esc(value: unknown): string {
+  return String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] ?? c);
 }
 
 /**
@@ -28,17 +28,17 @@ export function exportSessionsToPdf(sessions: Session[], plan: WeekPlan, title =
           const sets = ex.sets
             .map(
               (set, si) =>
-                `${set.warmup ? "R" : si + 1}. ${formatRepsOrTime(set)}×${set.weight} kg${set.note ? ` (${esc(set.note)})` : ""}`,
+                `${set.warmup ? "R" : si + 1}. ${esc(formatRepsOrTime(set))}×${esc(set.weight)} kg${set.note ? ` (${esc(set.note)})` : ""}`,
             )
             .join("<br/>");
-          return `<tr><td class="num">${i + 1}</td><td>${esc(ex.name || "—")}</td><td>${sets}</td><td class="num">${workingSets(
+          return `<tr><td class="num">${i + 1}</td><td>${esc(ex.name || "—")}</td><td>${sets}</td><td class="num">${esc(workingSets(
             ex.sets,
-          ).length}</td></tr>`;
+          ).length)}</td></tr>`;
         })
         .join("");
       return `<section>
         <h2>${esc(planForDate(s.date, plan))} — ${esc(formatDatePL(s.date))}</h2>
-        <p class="meta">Objętość: ${Math.round(sessionVolume(s))} kg${s.note ? ` · ${esc(s.note)}` : ""}</p>
+        <p class="meta">Objętość: ${esc(Math.round(Number(sessionVolume(s)) || 0))} kg${s.note ? ` · ${esc(s.note)}` : ""}</p>
         <table><thead><tr><th>#</th><th>Ćwiczenie</th><th>Serie</th><th>Serie rob.</th></tr></thead><tbody>${rows}</tbody></table>
       </section>`;
     })
