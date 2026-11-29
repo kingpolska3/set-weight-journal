@@ -25,6 +25,7 @@ import { getCollapsedExerciseIds, setCollapsedExercise } from "@/lib/ui-prefs";
 import { ATLAS_NAMES } from "@/lib/exercise-atlas";
 import {
   best1RM,
+  exerciseProfile,
   formatRepsOrTime,
   formatTime,
   parseRepsOrTime,
@@ -178,6 +179,9 @@ export function ExerciseCard({
   const best30 = bestInWindow(sessions, date, exercise.name, 30);
   const best60 = bestInWindow(sessions, date, exercise.name, 60);
   const e1rm = best1RM(exercise.sets);
+  const profile = exerciseProfile(exercise.name || "");
+  const autoRange = `${profile.repRange[0]}–${profile.repRange[1]}`;
+  const rangeValue = (exercise.coachRange || "").trim() || autoRange;
   const prevE1rm = history.filter((h) => h.date < date).slice(-1)[0]?.e1rm ?? 0;
 
   const allSetsDone = exercise.sets.length > 0 && exercise.sets.every(isSetFilled);
@@ -464,14 +468,6 @@ export function ExerciseCard({
           >
             <Plus className="h-3.5 w-3.5" /> Rozgrzewkowa
           </button>
-          {exercise.coachRange ? (
-            <span
-              className="inline-flex items-center rounded-lg border border-primary/40 bg-primary/10 px-2.5 py-1.5 text-xs font-semibold tabular-nums text-primary"
-              title="Zakres z planu (tylko podgląd)"
-            >
-              Zakres: {exercise.coachRange}
-            </span>
-          ) : null}
           {exercise.coachRest ? (
             <span
               className="inline-flex items-center rounded-lg border border-border bg-secondary px-2.5 py-1.5 text-xs tabular-nums text-muted-foreground"
@@ -499,7 +495,7 @@ export function ExerciseCard({
         )}
       </div>
 
-      <div className="mt-2 flex flex-wrap gap-3 text-[11px] tabular-nums text-muted-foreground">
+      <div className="mt-2 flex flex-wrap items-center gap-3 text-[11px] tabular-nums text-muted-foreground">
         <span>Objętość: {volume(exercise.sets, exercise.name).toFixed(1)} kg</span>
         <span>Max: {topWeight(exercise.sets)} kg</span>
         <span>Powtórzenia: {totalReps(exercise.sets)}</span>
@@ -511,6 +507,27 @@ export function ExerciseCard({
               {(e1rm - prevE1rm).toFixed(1)} kg)
             </span>
           ) : null}
+        </span>
+        <span className="inline-flex items-center gap-1 text-foreground">
+          <span className="text-muted-foreground">Zakres:</span>
+          <input
+            value={(exercise.coachRange || "").trim() ? (exercise.coachRange as string) : autoRange}
+            onChange={(e) => update({ coachRange: e.target.value })}
+            onFocus={() => {
+              if (!(exercise.coachRange || "").trim()) {
+                update({ coachRange: autoRange });
+              }
+            }}
+            className="w-14 rounded-md border border-border bg-secondary px-1.5 py-0.5 text-center text-[11px] font-semibold tabular-nums text-primary outline-none focus:border-primary"
+            placeholder={autoRange}
+            maxLength={12}
+            aria-label="Zakres powtórzeń"
+            title={
+              (exercise.coachRange || "").trim()
+                ? "Zakres z planu"
+                : `Sugerowany dla: ${profile.kind}`
+            }
+          />
         </span>
       </div>
 
