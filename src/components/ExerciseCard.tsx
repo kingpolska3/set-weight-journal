@@ -21,6 +21,10 @@ import {
   loadRestEnabled,
   REST_ENABLED_CHANGED,
 } from "@/lib/rest-settings";
+import {
+  loadTipsEnabled,
+  TIPS_ENABLED_CHANGED,
+} from "@/lib/tip-settings";
 import { getCollapsedExerciseIds, setCollapsedExercise } from "@/lib/ui-prefs";
 import { ATLAS_NAMES } from "@/lib/exercise-atlas";
 import {
@@ -101,15 +105,22 @@ export function ExerciseCard({
   
   // Stan sprawdzający, czy timery przerw są włączone w localStorage (domyślnie true)
   const [restEnabled, setRestEnabled] = useState(true);
+  const [tipsEnabled, setTipsEnabled] = useState(true);
 
   useEffect(() => {
-    const sync = () => setRestEnabled(loadRestEnabled());
-    sync();
-    window.addEventListener(REST_ENABLED_CHANGED, sync);
-    window.addEventListener("storage", sync);
+    const syncRest = () => setRestEnabled(loadRestEnabled());
+    const syncTips = () => setTipsEnabled(loadTipsEnabled());
+    syncRest();
+    syncTips();
+    window.addEventListener(REST_ENABLED_CHANGED, syncRest);
+    window.addEventListener(TIPS_ENABLED_CHANGED, syncTips);
+    window.addEventListener("storage", syncRest);
+    window.addEventListener("storage", syncTips);
     return () => {
-      window.removeEventListener(REST_ENABLED_CHANGED, sync);
-      window.removeEventListener("storage", sync);
+      window.removeEventListener(REST_ENABLED_CHANGED, syncRest);
+      window.removeEventListener(TIPS_ENABLED_CHANGED, syncTips);
+      window.removeEventListener("storage", syncRest);
+      window.removeEventListener("storage", syncTips);
     };
   }, []);
 
@@ -531,8 +542,8 @@ export function ExerciseCard({
         </span>
       </div>
 
-      {/* SEKCJA: NA DZISIEJSZY TRENING */}
-      {exercise.name.trim() ? (
+      {/* SEKCJA: NA DZISIEJSZY TRENING — można wyłączyć w Narzędziach */}
+      {tipsEnabled && exercise.name.trim() ? (
         <div className="mt-3 space-y-1.5 rounded-xl border border-border bg-secondary/50 p-3">
           <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-primary">
             <Lightbulb className="h-3.5 w-3.5" /> Na dzisiejszy trening
