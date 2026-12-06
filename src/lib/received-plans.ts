@@ -185,11 +185,58 @@ export function dayToTemplate(day: PlanDay, planName: string): Template {
   return {
     id: uid(),
     name: `${planName} · ${day.name}`,
-    exercises: day.exercises.map((ex: PlanExercise) => ({
+    exercises: day.exercises.map((ex: PlanExercise) => {
+      const coachRange = (ex.coachRange || ex.range || "").trim() || undefined;
+      const coachRest = (ex.coachRest || ex.rest || "").trim() || undefined;
+      const coachNote = (ex.coachNote || ex.note || "").trim() || undefined;
+      return {
+        name: ex.name,
+        sets: exerciseSetsFromPlan(ex),
+        ...(coachRange ? { coachRange } : {}),
+        ...(coachRest ? { coachRest } : {}),
+        ...(coachNote ? { coachNote } : {}),
+      };
+    }),
+  };
+}
+
+/** Ćwiczenia dnia planu → ćwiczenia sesji (z polami trenera). */
+export function planDayToSessionExercises(day: PlanDay): import("@/lib/workout-store").Exercise[] {
+  return day.exercises.map((ex) => {
+    const coachRange = (ex.coachRange || ex.range || "").trim() || undefined;
+    const coachRest = (ex.coachRest || ex.rest || "").trim() || undefined;
+    const coachNote = (ex.coachNote || ex.note || "").trim() || undefined;
+    return {
+      id: uid(),
       name: ex.name,
       sets: exerciseSetsFromPlan(ex),
-    })),
+      ...(coachRange ? { coachRange } : {}),
+      ...(coachRest ? { coachRest } : {}),
+      ...(coachNote ? { coachNote } : {}),
+    };
+  });
+}
+
+/** Start jednego dnia z otrzymanego planu na dziś (bez nadpisywania całego rozkładu). */
+export function startReceivedDayToday(plan: ReceivedPlan, dayId: string): boolean {
+  const day = plan.days.find((d) => d.id === dayId);
+  if (!day || day.exercises.length === 0) return false;
+  const date = todayISO();
+  const session: Session = {
+    date,
+    exercises: planDayToSessionExercises(day),
+    note: exNoteFromDay(day),
   };
+  const all = loadSessions();
+  const list = all.some((s) => s.date === date)
+    ? all.map((s) =>
+        s.date === date
+          ? { ...session, note: s.note?.trim() ? s.note : session.note }
+          : s,
+      )
+    : [...all, session];
+  saveSessions(list.sort((a, b) => (a.date < b.date ? 1 : -1)));
+  return true;
 }
 
 export function saveReceivedDayAsTemplate(plan: ReceivedPlan, dayId: string): Template | null {
@@ -273,11 +320,7 @@ export function activateReceivedPlan(plan: ReceivedPlan): {
   if (todayPlanDay && todayPlanDay.exercises.length > 0 && todayLabel !== "Rest day") {
     const session: Session = {
       date: today,
-      exercises: todayPlanDay.exercises.map((ex) => ({
-        id: uid(),
-        name: ex.name,
-        sets: exerciseSetsFromPlan(ex),
-      })),
+      exercises: planDayToSessionExercises(todayPlanDay),
       note: exNoteFromDay(todayPlanDay),
     };
     const all = loadSessions();
