@@ -44,7 +44,14 @@ export type Session = {
 export type Template = {
   id: string;
   name: string;
-  exercises: { name: string; sets: SetEntry[] }[];
+  exercises: {
+    name: string;
+    sets: SetEntry[];
+    /** Pola z planu trenera – widoczne po starcie szablonu w Treningu. */
+    coachRange?: string;
+    coachRest?: string;
+    coachNote?: string;
+  }[];
 };
 
 const KEY = "trening-dziennik-v1";
