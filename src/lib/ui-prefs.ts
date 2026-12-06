@@ -83,9 +83,7 @@ export function setCollapsedPlanDay(
 
 export function setCollapsedPanel(panelId: string, collapsed: boolean): UiPrefs {
   const prefs = loadUiPrefs();
-  const panels = { ...prefs.collapsedPanels };
-  if (collapsed) panels[panelId] = true;
-  else delete panels[panelId];
+  const panels = { ...prefs.collapsedPanels, [panelId]: collapsed };
   const next: UiPrefs = {
     ...prefs,
     updatedAt: new Date().toISOString(),
@@ -93,6 +91,18 @@ export function setCollapsedPanel(panelId: string, collapsed: boolean): UiPrefs 
   };
   saveUiPrefs(next);
   return next;
+}
+
+/**
+ * Czy panel jest zwinięty.
+ * Gdy brak zapisanego wyboru → `defaultCollapsed` (np. notatka domyślnie zwinięta).
+ */
+export function isPanelCollapsed(panelId: string, defaultCollapsed = false): boolean {
+  const panels = loadUiPrefs().collapsedPanels;
+  if (Object.prototype.hasOwnProperty.call(panels, panelId)) {
+    return panels[panelId] === true;
+  }
+  return defaultCollapsed;
 }
 
 export function mergeUiPrefs(local: UiPrefs, cloud: UiPrefs | null | undefined): UiPrefs {
