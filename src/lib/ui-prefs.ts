@@ -9,6 +9,8 @@ export type UiPrefs = {
   collapsedPanels: Record<string, boolean>;
   /** data YYYY-MM-DD -> lista id zwiniętych ćwiczeń */
   collapsedExercises: Record<string, string[]>;
+  /** Sekcja „Na dzisiejszy trening” pod ćwiczeniami (sync między urządzeniami). */
+  tipsEnabled?: boolean;
 };
 
 const KEY = "trening-ui-prefs-v1";
@@ -38,6 +40,7 @@ export function loadUiPrefs(): UiPrefs {
         p.collapsedExercises && typeof p.collapsedExercises === "object"
           ? p.collapsedExercises
           : {},
+      ...(typeof p.tipsEnabled === "boolean" ? { tipsEnabled: p.tipsEnabled } : {}),
     };
   } catch {
     return { ...DEFAULT_UI_PREFS, collapsedPlanDays: {}, collapsedPanels: {}, collapsedExercises: {} };
@@ -102,7 +105,19 @@ export function mergeUiPrefs(local: UiPrefs, cloud: UiPrefs | null | undefined):
       collapsedPlanDays: cloud.collapsedPlanDays ?? {},
       collapsedPanels: cloud.collapsedPanels ?? {},
       collapsedExercises: cloud.collapsedExercises ?? {},
+      ...(typeof cloud.tipsEnabled === "boolean"
+        ? { tipsEnabled: cloud.tipsEnabled }
+        : typeof local.tipsEnabled === "boolean"
+          ? { tipsEnabled: local.tipsEnabled }
+          : {}),
     };
+  }
+  // lokal nowszy – zachowaj tips z local jeśli jest
+  if (typeof local.tipsEnabled === "boolean") {
+    return { ...local, tipsEnabled: local.tipsEnabled };
+  }
+  if (typeof cloud.tipsEnabled === "boolean") {
+    return { ...local, tipsEnabled: cloud.tipsEnabled };
   }
   return local;
 }
