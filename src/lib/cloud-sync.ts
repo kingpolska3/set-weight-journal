@@ -29,6 +29,12 @@ import {
   type RestSettings,
 } from "./rest-settings";
 import {
+  getTipsUpdatedAt,
+  loadTipsEnabled,
+  saveTipsEnabled,
+  setTipsUpdatedAt,
+} from "./tip-settings";
+import {
   getReceivedPlansUpdatedAt,
   loadReceivedPlans,
   saveReceivedPlans,
@@ -203,10 +209,12 @@ async function syncPlanAndTemplates(userId: string) {
   const localFavs = loadVsFavorites();
   const localReceived = loadReceivedPlans();
   const localUpdated = getSettingsUpdatedLocal();
+  const localTipsEnabled = loadTipsEnabled();
   const themeUiStamp = [
     localUi.updatedAt,
     getThemeUpdatedLocal(),
     getRestUpdatedAt(),
+    getTipsUpdatedAt(),
     getVsFavoritesUpdatedAt(),
     getReceivedPlansUpdatedAt(),
   ]
@@ -262,6 +270,10 @@ async function syncPlanAndTemplates(userId: string) {
     if (cloudUi) {
       const merged = mergeUiPrefs(localUi, cloudUi);
       saveUiPrefs(merged);
+      if (typeof merged.tipsEnabled === "boolean") {
+        saveTipsEnabled(merged.tipsEnabled);
+        setTipsUpdatedAt(cloudUpdated);
+      }
     }
     if (cloudRest && typeof cloudRest === "object") {
       saveRest({ ...localRest, ...cloudRest });
@@ -284,11 +296,16 @@ async function syncPlanAndTemplates(userId: string) {
   }
 
   const now = new Date().toISOString();
+  const uiWithTips = {
+    ...localUi,
+    tipsEnabled: localTipsEnabled,
+    updatedAt: localUi.updatedAt || now,
+  };
   const payload: Record<string, unknown> = {
     user_id: userId,
     week_plan: localPlan as unknown as Json,
     theme: localTheme as unknown as Json,
-    ui_prefs: localUi as unknown as Json,
+    ui_prefs: uiWithTips as unknown as Json,
     rest_settings: localRest as unknown as Json,
     rest_enabled: localRestEnabled,
     vs_favorites: localFavs as unknown as Json,
