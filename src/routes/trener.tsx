@@ -1,6 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import {
+import { Eye,
   ArrowLeft,
   CalendarDays,
   ChevronRight,
@@ -49,7 +49,7 @@ import {
   type PlanRow,
 } from "@/lib/trainer-plans";
 import { exportSessionReportPdf } from "@/lib/training-report";
-import { loadPlan, sessionVolume, shortDatePL, workingSets } from "@/lib/workout-store";
+import { formatRepsOrTime, loadPlan, sessionVolume, shortDatePL, workingSets } from "@/lib/workout-store";
 
 export const Route = createFileRoute("/trener")({
   validateSearch: (s: Record<string, unknown>): { tab?: string; client?: string } => ({
@@ -1129,6 +1129,7 @@ function SesjeTab({
   sessions: ClientSession[];
   plans: PlanRow[];
 }) {
+  const [previewId, setPreviewId] = useState<string | null>(null);
   const nameByPlan = useMemo(() => {
     const m = new Map<string, string>();
     for (const p of plans) m.set(p.id, p.data.name || "Bez nazwy");
@@ -1145,7 +1146,6 @@ function SesjeTab({
     const fileName = exportSessionReportPdf(asSession, weekPlan, {
       athleteName: s.clientName,
     });
-    // also copy text for backup
     try {
       void navigator.clipboard.writeText(clientSessionToReportText(s));
     } catch {
@@ -1161,7 +1161,7 @@ function SesjeTab({
           Raporty od podopiecznych
         </h2>
         <p className="text-[11px] text-muted-foreground">
-          Gdy podopieczny wyśle raport z zakładki Trening, pojawi się tutaj — możesz pobrać PDF.
+          Gdy podopieczny wyśle raport z zakładki Trening, pojawi się tutaj — podgląd ćwiczeń i PDF.
         </p>
         {fromClient.length === 0 ? (
           <p className="rounded-xl border border-dashed border-border px-3 py-3 text-xs text-muted-foreground">
@@ -1169,7 +1169,9 @@ function SesjeTab({
           </p>
         ) : (
           <ul className="space-y-2">
-            {fromClient.slice(0, 30).map((s) => (
+            {fromClient.slice(0, 30).map((s) => {
+              const open = previewId === s.id;
+              return (
               <li
                 key={s.id}
                 className="rounded-xl border border-primary/30 bg-card px-3 py-2.5 text-xs"
@@ -1188,28 +1190,98 @@ function SesjeTab({
                       Od podopiecznego
                     </span>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      try {
-                        const fn = downloadClientReport(s);
-                        toast.success(
-                          fn
-                            ? `PDF: zapisz jako „${fn}”`
-                            : "Otwarto podgląd PDF",
-                        );
-                      } catch (e) {
-                        console.error(e);
-                        toast.error("Nie udało się otworzyć PDF");
-                      }
-                    }}
-                    className="shrink-0 rounded-lg border border-border px-2 py-1.5 text-[11px] font-medium text-primary hover:border-primary"
-                  >
-                    Pobierz PDF
-                  </button>
+                  <div className="flex shrink-0 flex-col gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setPreviewId(open ? null : s.id)}
+                      className="inline-flex items-center justify-center gap-1 rounded-lg border border-border px-2 py-1.5 text-[11px] font-medium text-foreground hover:border-primary"
+                    >
+                      <Eye className="h-3.5 w-3.5 text-primary" />
+                      {open ? "Zwiń" : "Podgląd"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        try {
+                          const fn = downloadClientReport(s);
+                          toast.success(
+                            fn
+                              ? `PDF: zapisz jako „${fn}”`
+                              : "Otwarto podgląd PDF",
+                          );
+                        } catch (e) {
+                          console.error(e);
+                          toast.error("Nie udało się otworzyć PDF");
+                        }
+                      }}
+                      className="rounded-lg border border-border px-2 py-1.5 text-[11px] font-medium text-primary hover:border-primary"
+                    >
+                      Pobierz PDF
+                    </button>
+                  </div>
                 </div>
+
+                {open ? (
+                  <div className="mt-3 space-y-2 border-t border-border/80 pt-3">
+                    <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                      Co zrobił na treningu
+                    </p>
+                    {(s.exercises ?? []).length === 0 ? (
+                      <p className="text-muted-foreground">Brak ćwiczeń w raporcie.</p>
+                    ) : (
+                      <ul className="space-y-2">
+                        {(s.exercises ?? []).map((ex, i) => (
+                          <li
+                            key={ex.id || i}
+                            className="rounded-lg border border-border/60 bg-secondary/40 px-2.5 py-2"
+                          >
+                            <p className="font-semibold text-foreground">
+                              {i + 1}. {ex.name?.trim() || "Ćwiczenie"}
+                            </p>
+                            {ex.coachRange?.trim() ? (
+                              <p className="mt-0.5 text-[10px] text-primary">
+                                Zakres: {ex.coachRange}
+                              </p>
+                            ) : null}
+                            <ul className="mt-1 space-y-0.5 text-muted-foreground">
+                              {(ex.sets ?? []).map((set, si) => (
+                                <li key={si} className="tabular-nums">
+                                  {set.warmup ? "R" : si + 1}.{" "}
+                                  {formatRepsOrTime(set)}×{set.weight} kg
+                                  {set.note?.trim() ? (
+                                    <span className="text-muted-foreground/80">
+                                      {" "}
+                                      — {set.note.trim()}
+                                    </span>
+                                  ) : null}
+                                </li>
+                              ))}
+                            </ul>
+                            {ex.coachNote?.trim() ? (
+                              <p className="mt-1 text-[10px] text-muted-foreground">
+                                Uwagi: {ex.coachNote}
+                              </p>
+                            ) : null}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    {s.note?.trim() ? (
+                      <div className="rounded-lg border border-border/60 bg-secondary/30 px-2.5 py-2">
+                        <p className="text-[10px] font-semibold uppercase text-muted-foreground">
+                          Notatka
+                        </p>
+                        <p className="mt-0.5 whitespace-pre-wrap text-foreground">
+                          {s.note.replace("[Raport wysłany przez podopiecznego]", "").trim() ||
+                            s.note}
+                        </p>
+                      </div>
+                    ) : null}
+                  </div>
+                ) : null}
               </li>
-            ))}
+              );
+            })}
           </ul>
         )}
       </section>
