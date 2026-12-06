@@ -142,11 +142,20 @@ function Index() {
     }
     let cancelled = false;
     const onUpdated = () => {
-      if (!cancelled) {
-        setSessions(loadSessions());
+      if (cancelled) return;
+      // Nie przeładowuj sesji w trakcie wpisywania – inaczej mobile „cofa” cyfry
+      const ae = typeof document !== "undefined" ? document.activeElement : null;
+      const tag = ae?.tagName;
+      const typing =
+        tag === "INPUT" || tag === "TEXTAREA" || (ae as HTMLElement | null)?.isContentEditable;
+      if (typing) {
         setPlan(loadPlan());
         setPanelTick((n) => n + 1);
+        return;
       }
+      setSessions(loadSessions());
+      setPlan(loadPlan());
+      setPanelTick((n) => n + 1);
     };
     window.addEventListener(WORKOUTS_UPDATED, onUpdated);
     // Auto-sync: start, online, pagehide, co 3 min – BEZ kasowania chmury
@@ -202,7 +211,10 @@ function Index() {
       const list = exists
         ? prev.map((s) => (s.date === next.date ? next : s))
         : [...prev, next];
-      return list.sort((a, b) => (a.date < b.date ? 1 : -1));
+      const sorted = list.sort((a, b) => (a.date < b.date ? 1 : -1));
+      // Natychmiastowy zapis – zanim sync w tle odczyta localStorage
+      saveSessions(sorted);
+      return sorted;
     });
   };
 
