@@ -409,20 +409,11 @@ export function ExerciseCard({
                 onDone={(p) => bumpRest(i, { reps: p.reps || p.timeSec || 0, weight: set.weight })}
               />
               <span className="text-sm text-muted-foreground">x</span>
-              <input
-                type="number"
-                inputMode="decimal"
-                step="0.5"
-                value={set.weight || ""}
-                onChange={(e) => updateSet(i, { weight: Number(e.target.value) })}
-                onBlur={(e) => bumpRest(i, { reps: set.reps, weight: Number(e.target.value) })}
-                placeholder={set.prevWeight ? String(set.prevWeight) : "—"}
-                title={set.prevWeight ? `Ostatnio: ${set.prevWeight} kg` : undefined}
-                className={`w-16 rounded-lg border bg-secondary px-2 py-2 text-center text-sm tabular-nums outline-none focus:border-primary ${
-                  set.prevWeight && !set.weight
-                    ? "border-primary/60 placeholder:font-semibold placeholder:text-primary"
-                    : "border-input"
-                }`}
+              <WeightInput
+                weight={set.weight}
+                prevWeight={set.prevWeight}
+                onCommit={(w) => updateSet(i, { weight: w })}
+                onDone={(w) => bumpRest(i, { reps: set.reps, weight: w })}
               />
               {/* Timer wyświetla się tylko wtedy, gdy globalna opcja restEnabled jest włączona */}
               {restEnabled &&
@@ -709,6 +700,76 @@ function BestBox({
   );
 }
 
+
+function WeightInput({
+  weight,
+  prevWeight,
+  onCommit,
+  onDone,
+}: {
+  weight: number;
+  prevWeight?: number;
+  onCommit: (w: number) => void;
+  onDone: (w: number) => void;
+}) {
+  const display = weight ? String(weight) : "";
+  const [draft, setDraft] = useState(display);
+  const [focused, setFocused] = useState(false);
+
+  useEffect(() => {
+    if (!focused) setDraft(weight ? String(weight) : "");
+  }, [weight, focused]);
+
+  const commit = (raw: string) => {
+    const v = raw.trim().replace(",", ".");
+    if (v === "" || v === ".") {
+      onCommit(0);
+      return 0;
+    }
+    const n = Number(v);
+    if (!Number.isFinite(n)) {
+      onCommit(weight || 0);
+      return weight || 0;
+    }
+    onCommit(n);
+    return n;
+  };
+
+  return (
+    <input
+      type="text"
+      inputMode="decimal"
+      value={draft}
+      onFocus={() => setFocused(true)}
+      onChange={(e) => {
+        const raw = e.target.value.replace(",", ".");
+        // pozwól pisać: 6, 60, 60.5, .
+        if (raw !== "" && !/^\d*\.?\d*$/.test(raw)) return;
+        setDraft(raw);
+        // aktualizuj rodzica tylko przy sensownej liczbie (nie w trakcie „60.” → utrata kropki)
+        if (raw === "" ) {
+          onCommit(0);
+        } else if (/^\d+(\.\d+)?$/.test(raw)) {
+          onCommit(Number(raw));
+        }
+      }}
+      onBlur={() => {
+        setFocused(false);
+        const n = commit(draft);
+        setDraft(n ? String(n) : "");
+        onDone(n);
+      }}
+      placeholder={prevWeight ? String(prevWeight) : "—"}
+      title={prevWeight ? `Ostatnio: ${prevWeight} kg` : undefined}
+      className={`w-16 rounded-lg border bg-secondary px-2 py-2 text-center text-sm tabular-nums outline-none focus:border-primary ${
+        prevWeight && !weight
+          ? "border-primary/60 placeholder:font-semibold placeholder:text-primary"
+          : "border-input"
+      }`}
+    />
+  );
+}
+
 function RepsInput({
   set,
   onChange,
@@ -722,6 +783,7 @@ function RepsInput({
   const [draft, setDraft] = useState(display);
   const [focused, setFocused] = useState(false);
   useEffect(() => {
+    // Nie nadpisuj tego, co użytkownik właśnie pisze (sync / re-render)
     if (!focused) setDraft(display);
   }, [display, focused]);
   const prev = set.prevTimeSec
