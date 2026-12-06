@@ -63,6 +63,14 @@ function stamp(session: Session): string {
   return session.updatedAt ?? `${session.date}T00:00:00.000Z`;
 }
 
+/** Sesja edytowana lokalnie w ostatnich sekundach – nie nadpisuj z chmury (wpisywanie na telefonie). */
+function isLocallyFresh(session: Session, graceMs = 60_000): boolean {
+  if (!session.updatedAt) return false;
+  const t = new Date(session.updatedAt).getTime();
+  if (!Number.isFinite(t)) return false;
+  return Date.now() - t < graceMs;
+}
+
 function sessionSetCount(session: Session): number {
   return session.exercises.reduce((n, ex) => n + workingSets(ex.sets).length, 0);
 }
@@ -142,10 +150,17 @@ export async function syncNow(userId: string): Promise<{ pulled: number; pushed:
     };
     cloudStamp.set(row.date, stamp(cloudSession));
     const localSession = merged.get(row.date);
-    if (!localSession || stamp(cloudSession) > stamp(localSession)) {
+    if (!localSession) {
       merged.set(row.date, cloudSession);
       pulled++;
+      continue;
     }
+    // Lokal świeższy lub właśnie edytowany → zawsze zostaje lokalny
+    if (isLocallyFresh(localSession) || stamp(localSession) >= stamp(cloudSession)) {
+      continue;
+    }
+    merged.set(row.date, cloudSession);
+    pulled++;
   }
 
   const list = [...merged.values()].sort((a, b) => (a.date < b.date ? 1 : -1));
