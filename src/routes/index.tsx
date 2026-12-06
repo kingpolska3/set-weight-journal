@@ -32,6 +32,7 @@ import {
   type ReceivedPlan,
 } from "@/lib/received-plans";
 import { useAuth } from "@/hooks/useAuth";
+import { supabase } from "@/integrations/supabase/client";
 import {
   WORKOUTS_UPDATED,
   pushPlan,
@@ -108,6 +109,7 @@ function Index() {
   const [planBanner, setPlanBanner] = useState<ReceivedPlan | null>(null);
   const [reportOpen, setReportOpen] = useState(false);
   const [panelTick, setPanelTick] = useState(0);
+  const [accountDisplayName, setAccountDisplayName] = useState("");
 
   useEffect(() => {
     const cleanStart = new URLSearchParams(window.location.search).get("nowy") === "1";
@@ -125,7 +127,10 @@ function Index() {
   }, [sessions, loaded]);
 
   useEffect(() => {
-    if (!user) return;
+    if (!user) {
+      setAccountDisplayName("");
+      return;
+    }
     let cancelled = false;
     const onUpdated = () => {
       if (!cancelled) {
@@ -137,6 +142,30 @@ function Index() {
     window.addEventListener(WORKOUTS_UPDATED, onUpdated);
     // Auto-sync: start, online, pagehide, co 3 min – BEZ kasowania chmury
     const stop = attachAutoSync(user.id);
+
+    void (async () => {
+      try {
+        const { data } = await supabase
+          .from("profiles")
+          .select("display_name, username")
+          .eq("id", user.id)
+          .maybeSingle();
+        if (cancelled) return;
+        const name =
+          (data?.display_name || "").trim() ||
+          (data?.username || "").trim() ||
+          (user.email || "").split("@")[0] ||
+          "Konto";
+        setAccountDisplayName(name);
+      } catch {
+        if (!cancelled) {
+          setAccountDisplayName(
+            (user.email || "").split("@")[0] || "Konto",
+          );
+        }
+      }
+    })();
+
     return () => {
       cancelled = true;
       window.removeEventListener(WORKOUTS_UPDATED, onUpdated);
@@ -346,8 +375,11 @@ function Index() {
 
   const reportMeta = useMemo(() => {
     const planName = activeReceived?.name || activeReceived?.sourceLabel;
-    return { trainerHint: planName || undefined };
-  }, [activeReceived]);
+    return {
+      athleteName: accountDisplayName || undefined,
+      trainerHint: planName || undefined,
+    };
+  }, [activeReceived, accountDisplayName]);
 
   const canReport =
     !session.rest &&
@@ -739,8 +771,12 @@ function Index() {
                   type="button"
                   onClick={() => {
                     try {
-                      exportSessionReportPdf(session, plan, reportMeta);
-                      toast.success('Otwarto podgląd PDF — wybierz „Zapisz jako PDF”');
+                      const fileName = exportSessionReportPdf(session, plan, reportMeta);
+                      toast.success(
+                        fileName
+                          ? `PDF: zapisz jako „${fileName}” (drukuj → Zapisz jako PDF)`
+                          : 'Otwarto podgląd PDF — wybierz „Zapisz jako PDF”',
+                      );
                     } catch (e) {
                       toast.error(
                         e instanceof Error ? e.message : "Nie udało się otworzyć raportu PDF",
