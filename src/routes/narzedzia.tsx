@@ -52,6 +52,7 @@ import {
 } from "@/lib/workout-store";
 import {
   activateReceivedPlan,
+  startReceivedDayToday,
   loadReceivedPlans,
   pullPublishedPlansFromCloud,
   removeReceivedPlan,
@@ -190,6 +191,16 @@ function ToolsPage() {
     }
     setTemplates(loadTemplates());
     toast.success(`Zapisano szablon „${tpl.name}”`);
+  };
+
+  const startDayToday = (plan: ReceivedPlan, dayId: string) => {
+    const ok = startReceivedDayToday(plan, dayId);
+    if (!ok) {
+      toast.error("Ten dzień nie ma ćwiczeń");
+      return;
+    }
+    setSessions(loadSessions());
+    toast.success("Wstawiono ten dzień do Treningu na dziś");
   };
 
   const saveAllTemplates = (plan: ReceivedPlan) => {
@@ -377,13 +388,22 @@ function ToolsPage() {
                                   </p>
                                 </div>
                                 {day.exercises.length > 0 ? (
-                                  <button
-                                    type="button"
-                                    onClick={() => saveDayTemplate(plan, day.id)}
-                                    className="shrink-0 rounded-lg bg-primary/15 px-2.5 py-1.5 text-[11px] font-semibold text-primary"
-                                  >
-                                    Zapisz jako szablon
-                                  </button>
+                                  <div className="flex shrink-0 flex-col gap-1">
+                                    <button
+                                      type="button"
+                                      onClick={() => startDayToday(plan, day.id)}
+                                      className="rounded-lg bg-primary px-2.5 py-1.5 text-[11px] font-semibold text-primary-foreground"
+                                    >
+                                      Start na dziś
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => saveDayTemplate(plan, day.id)}
+                                      className="rounded-lg bg-primary/15 px-2.5 py-1.5 text-[11px] font-semibold text-primary"
+                                    >
+                                      Zapisz szablon
+                                    </button>
+                                  </div>
                                 ) : null}
                               </div>
 
@@ -776,6 +796,8 @@ function ToolsPage() {
                   {tpl.exercises.map((e, i) => (
                     <li key={i} className="text-xs text-muted-foreground">
                       {i + 1}. {e.name} – {e.sets.length} serii
+                      {e.coachRange ? ` · zakres ${e.coachRange}` : ""}
+                      {e.coachRest ? ` · przerwa ${e.coachRest}` : ""}
                     </li>
                   ))}
                 </ul>
