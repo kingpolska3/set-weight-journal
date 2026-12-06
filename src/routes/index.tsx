@@ -6,11 +6,14 @@ import {
   CalendarDays,
   Camera,
   Dumbbell,
+  FileText,
+  Mail,
   Pencil,
   Play,
   Plus,
   Copy,
   Save,
+  Share2,
   Square,
   Timer,
   Trophy,
@@ -36,6 +39,12 @@ import {
   flushSync,
 } from "@/lib/cloud-sync";
 import { ExerciseCard } from "@/components/ExerciseCard";
+import {
+  copySessionReport,
+  exportSessionReportPdf,
+  openMailtoReport,
+  shareSessionReport,
+} from "@/lib/training-report";
 import {
   DAY_NAMES,
   DEFAULT_DAY_PLAN,
@@ -93,6 +102,7 @@ function Index() {
   const { user } = useAuth();
   const [receivedPlans, setReceivedPlans] = useState<ReceivedPlan[]>([]);
   const [planBanner, setPlanBanner] = useState<ReceivedPlan | null>(null);
+  const [reportOpen, setReportOpen] = useState(false);
 
   useEffect(() => {
     const cleanStart = new URLSearchParams(window.location.search).get("nowy") === "1";
@@ -327,6 +337,17 @@ function Index() {
 
   const activeReceived = receivedPlans[0] ?? null;
   const todayFromPlan = activeReceived ? getTodayDayFromReceived(activeReceived) : null;
+
+  const reportMeta = useMemo(() => {
+    const planName = activeReceived?.name || activeReceived?.sourceLabel;
+    return { trainerHint: planName || undefined };
+  }, [activeReceived]);
+
+  const canReport =
+    !session.rest &&
+    session.exercises.some(
+      (e) => e.name.trim() || e.sets.some((s) => s.weight > 0 || s.reps > 0),
+    );
 
   const startFromReceivedToday = () => {
     if (!activeReceived) return;
@@ -718,6 +739,99 @@ function Index() {
             }}
           />
         </div>
+
+        {canReport ? (
+          <div className="mt-6 rounded-2xl border border-primary/30 bg-card p-4">
+            <div className="flex items-start gap-3">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/15 text-primary">
+                <FileText className="h-5 w-5" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <h2 className="text-sm font-semibold text-foreground">Raport treningowy</h2>
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  Podsumowanie ćwiczeń, objętości i notatek — pobierz PDF albo wyślij trenerowi.
+                </p>
+              </div>
+            </div>
+
+            {!reportOpen ? (
+              <button
+                type="button"
+                onClick={() => setReportOpen(true)}
+                className="mt-3 w-full rounded-xl bg-primary py-2.5 text-sm font-semibold text-primary-foreground"
+              >
+                Generuj raport
+              </button>
+            ) : (
+              <div className="mt-3 space-y-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    try {
+                      exportSessionReportPdf(session, plan, reportMeta);
+                      toast.success('Otwarto podgląd PDF — wybierz „Zapisz jako PDF”');
+                    } catch (e) {
+                      toast.error(
+                        e instanceof Error ? e.message : "Nie udało się otworzyć raportu PDF",
+                      );
+                    }
+                  }}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl border border-border bg-secondary/50 py-2.5 text-sm font-medium text-foreground hover:border-primary"
+                >
+                  <FileText className="h-4 w-4 text-primary" /> Pobierz PDF
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void (async () => {
+                      try {
+                        const r = await shareSessionReport(session, plan, reportMeta);
+                        if (r === "shared") toast.success("Raport udostępniony");
+                        else if (r === "copied")
+                          toast.success("Skopiowano raport — wklej do czatu z trenerem");
+                      } catch {
+                        toast.error("Nie udało się udostępnić raportu");
+                      }
+                    })();
+                  }}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl border border-border bg-secondary/50 py-2.5 text-sm font-medium text-foreground hover:border-primary"
+                >
+                  <Share2 className="h-4 w-4 text-primary" /> Wyślij do trenera
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void (async () => {
+                      try {
+                        await copySessionReport(session, plan, reportMeta);
+                        toast.success("Raport skopiowany do schowka");
+                      } catch {
+                        toast.error("Brak dostępu do schowka");
+                      }
+                    })();
+                  }}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl border border-border py-2.5 text-sm font-medium text-muted-foreground hover:text-foreground"
+                >
+                  <Copy className="h-4 w-4" /> Kopiuj tekst raportu
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openMailtoReport(session, plan, reportMeta)}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl border border-border py-2.5 text-sm font-medium text-muted-foreground hover:text-foreground"
+                >
+                  <Mail className="h-4 w-4" /> Wyślij e-mailem
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setReportOpen(false)}
+                  className="w-full py-1.5 text-xs text-muted-foreground"
+                >
+                  Zwiń
+                </button>
+              </div>
+            )}
+          </div>
+        ) : null}
 
         <div className="mt-6 rounded-2xl border border-primary/40 bg-card p-4">
           <h2 className="flex items-center gap-1.5 text-sm font-semibold text-primary">
