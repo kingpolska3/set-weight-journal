@@ -32,19 +32,24 @@ import {
 } from "@/lib/booking";
 import {
   clientSessionAsSession,
+  type ClientSession,
   loadAllClientSessions,
   loadClientSessions,
   removeClientSessionWithCloud,
   syncAllClientSessionsFromCloud,
-  type ClientSession,
 } from "@/lib/client-sessions";
+import {
+  clientSessionToReportText,
+  isClientOriginSession,
+} from "@/lib/client-reports";
 import {
   createPlan,
   fetchPlans,
   publishPlanUpdate,
   type PlanRow,
 } from "@/lib/trainer-plans";
-import { sessionVolume, shortDatePL, workingSets } from "@/lib/workout-store";
+import { exportSessionReportPdf } from "@/lib/training-report";
+import { loadPlan, sessionVolume, shortDatePL, workingSets } from "@/lib/workout-store";
 
 export const Route = createFileRoute("/trener")({
   validateSearch: (s: Record<string, unknown>): { tab?: string; client?: string } => ({
@@ -1131,35 +1136,115 @@ function SesjeTab({
   }, [plans]);
 
   const sorted = [...sessions].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+  const fromClient = sorted.filter((s) => isClientOriginSession(s));
+  const own = sorted.filter((s) => !isClientOriginSession(s));
+
+  const downloadClientReport = (s: ClientSession) => {
+    const weekPlan = loadPlan();
+    const asSession = clientSessionAsSession(s);
+    const fileName = exportSessionReportPdf(asSession, weekPlan, {
+      athleteName: s.clientName,
+    });
+    // also copy text for backup
+    try {
+      void navigator.clipboard.writeText(clientSessionToReportText(s));
+    } catch {
+      /* ignore */
+    }
+    return fileName;
+  };
 
   return (
-    <div className="space-y-3">
-      <p className="text-xs text-muted-foreground">
-        Ostatnie sesje zalogowane z podopiecznymi. Uzupełniaj je przez „Start treningu”.
-      </p>
-      {sorted.length === 0 ? (
-        <p className="rounded-xl border border-border bg-card p-4 text-sm text-muted-foreground">
-          Brak sesji. Otwórz podopiecznego i uruchom trening.
+    <div className="space-y-4">
+      <section className="space-y-2">
+        <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+          Raporty od podopiecznych
+        </h2>
+        <p className="text-[11px] text-muted-foreground">
+          Gdy podopieczny wyśle raport z zakładki Trening, pojawi się tutaj — możesz pobrać PDF.
         </p>
-      ) : (
-        <ul className="space-y-2">
-          {sorted.slice(0, 30).map((s) => (
-            <li
-              key={s.id}
-              className="rounded-xl border border-border bg-card px-3 py-2.5 text-xs"
-            >
-              <p className="font-medium text-foreground">
-                {nameByPlan.get(s.planId) || s.clientName || "Podopieczny"}
-              </p>
-              <p className="text-muted-foreground">
-                {shortDatePL(s.date)}
-                {s.dayName ? ` · ${s.dayName}` : ""} · {(s.exercises ?? []).length} ćw. ·{" "}
-                {Math.round(sessionVolume(clientSessionAsSession(s)))} kg
-              </p>
-            </li>
-          ))}
-        </ul>
-      )}
+        {fromClient.length === 0 ? (
+          <p className="rounded-xl border border-dashed border-border px-3 py-3 text-xs text-muted-foreground">
+            Brak raportów od podopiecznych.
+          </p>
+        ) : (
+          <ul className="space-y-2">
+            {fromClient.slice(0, 30).map((s) => (
+              <li
+                key={s.id}
+                className="rounded-xl border border-primary/30 bg-card px-3 py-2.5 text-xs"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="font-medium text-foreground">
+                      {s.clientName || nameByPlan.get(s.planId) || "Podopieczny"}
+                    </p>
+                    <p className="text-muted-foreground">
+                      {shortDatePL(s.date)}
+                      {s.dayName ? ` · ${s.dayName}` : ""} · {(s.exercises ?? []).length} ćw. ·{" "}
+                      {Math.round(sessionVolume(clientSessionAsSession(s)))} kg
+                    </p>
+                    <span className="mt-1 inline-block rounded-md bg-primary/15 px-1.5 py-0.5 text-[10px] font-semibold text-primary">
+                      Od podopiecznego
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      try {
+                        const fn = downloadClientReport(s);
+                        toast.success(
+                          fn
+                            ? `PDF: zapisz jako „${fn}”`
+                            : "Otwarto podgląd PDF",
+                        );
+                      } catch (e) {
+                        console.error(e);
+                        toast.error("Nie udało się otworzyć PDF");
+                      }
+                    }}
+                    className="shrink-0 rounded-lg border border-border px-2 py-1.5 text-[11px] font-medium text-primary hover:border-primary"
+                  >
+                    Pobierz PDF
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section className="space-y-2">
+        <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+          Sesje z trenerem
+        </h2>
+        <p className="text-[11px] text-muted-foreground">
+          Sesje zalogowane przez Ciebie (Start treningu u podopiecznego).
+        </p>
+        {own.length === 0 ? (
+          <p className="rounded-xl border border-border bg-card p-4 text-sm text-muted-foreground">
+            Brak sesji. Otwórz podopiecznego i uruchom trening.
+          </p>
+        ) : (
+          <ul className="space-y-2">
+            {own.slice(0, 30).map((s) => (
+              <li
+                key={s.id}
+                className="rounded-xl border border-border bg-card px-3 py-2.5 text-xs"
+              >
+                <p className="font-medium text-foreground">
+                  {nameByPlan.get(s.planId) || s.clientName || "Podopieczny"}
+                </p>
+                <p className="text-muted-foreground">
+                  {shortDatePL(s.date)}
+                  {s.dayName ? ` · ${s.dayName}` : ""} · {(s.exercises ?? []).length} ćw. ·{" "}
+                  {Math.round(sessionVolume(clientSessionAsSession(s)))} kg
+                </p>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
     </div>
   );
 }
