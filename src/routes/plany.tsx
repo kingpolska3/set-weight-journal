@@ -737,25 +737,6 @@ function ClientEditor({
   const client = row.data;
   const readOnly = row.access === "view";
   const setDays = (days: PlanDay[]) => onChange({ ...client, days });
-  const copyDay = (dayId: string) => {
-    const src = client.days.find((x) => x.id === dayId);
-    if (!src) return;
-    const copy: PlanDay = {
-      ...src,
-      id: uid(),
-      name: `${src.name} (kopia)`,
-      exercises: src.exercises.map((ex) => ({
-        ...ex,
-        id: uid(),
-        sets: ex.sets.map((set) => ({ ...set, id: uid() })),
-      })),
-    };
-    const idx = client.days.findIndex((x) => x.id === dayId);
-    const next = [...client.days];
-    next.splice(idx + 1, 0, copy);
-    setDays(next);
-    toast.success("Skopiowano dzień");
-  };
   const patchDay = (d: PlanDay) => setDays(client.days.map((x) => (x.id === d.id ? d : x)));
 
   const [clientHistory, setClientHistory] = useState<ClientSession[]>([]);
@@ -1182,7 +1163,7 @@ function ClientEditor({
                                   sets: [
                                     ...ex.sets,
                                     {
-                                      reps: last?.reps ?? "10",
+                                      reps: last?.reps ?? "",
                                       weight: last?.weight ?? "",
                                       warmup: false,
                                     },
@@ -1211,7 +1192,7 @@ function ClientEditor({
                         {
                           id: uid(),
                           name: "", note: "",
-                          sets: [{ reps: "10", weight: "", warmup: false }],
+                          sets: [{ reps: "", weight: "", warmup: false }],
                           coachRange: "",
                           coachRest: "",
                           coachNote: "",
