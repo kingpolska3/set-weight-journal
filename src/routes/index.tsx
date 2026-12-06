@@ -5,6 +5,8 @@ import {
   BatteryCharging,
   CalendarDays,
   Camera,
+  ChevronDown,
+  ChevronRight,
   Dumbbell,
   FileText,
   Mail,
@@ -37,7 +39,9 @@ import {
   syncNow,
   attachAutoSync,
   flushSync,
+  touchUiPrefsLocal,
 } from "@/lib/cloud-sync";
+import { isPanelCollapsed, setCollapsedPanel } from "@/lib/ui-prefs";
 import { ExerciseCard } from "@/components/ExerciseCard";
 import {
   copySessionReport,
@@ -103,6 +107,7 @@ function Index() {
   const [receivedPlans, setReceivedPlans] = useState<ReceivedPlan[]>([]);
   const [planBanner, setPlanBanner] = useState<ReceivedPlan | null>(null);
   const [reportOpen, setReportOpen] = useState(false);
+  const [panelTick, setPanelTick] = useState(0);
 
   useEffect(() => {
     const cleanStart = new URLSearchParams(window.location.search).get("nowy") === "1";
@@ -126,6 +131,7 @@ function Index() {
       if (!cancelled) {
         setSessions(loadSessions());
         setPlan(loadPlan());
+        setPanelTick((n) => n + 1);
       }
     };
     window.addEventListener(WORKOUTS_UPDATED, onUpdated);
@@ -348,6 +354,18 @@ function Index() {
     session.exercises.some(
       (e) => e.name.trim() || e.sets.some((s) => s.weight > 0 || s.reps > 0),
     );
+
+  void panelTick;
+  const noteCollapsed = isPanelCollapsed("training-note", true);
+  const summaryCollapsed = isPanelCollapsed("training-summary", false);
+  const weekCollapsed = isPanelCollapsed("training-week", false);
+
+  const toggleTrainingPanel = (id: string, currentlyCollapsed: boolean) => {
+    setCollapsedPanel(id, !currentlyCollapsed);
+    touchUiPrefsLocal();
+    setPanelTick((n) => n + 1);
+    if (user?.id) void flushSync(user.id);
+  };
 
   const startFromReceivedToday = () => {
     if (!activeReceived) return;
@@ -692,54 +710,7 @@ function Index() {
           </button>
         )}
 
-        <div className="mt-6 rounded-2xl border border-border bg-card p-4">
-          <h2 className="text-sm font-semibold text-foreground">Notatka do treningu</h2>
-          <textarea
-            value={session.note ?? ""}
-            onChange={(e) => setSession({ ...session, note: e.target.value })}
-            placeholder="Samopoczucie, sen, technika, plan na następny raz…"
-            rows={3}
-            className="mt-2 w-full resize-none rounded-xl border border-input bg-secondary px-3 py-2 text-sm outline-none focus:border-primary"
-          />
-          {session.photo ? (
-            <div className="relative mt-2 overflow-hidden rounded-xl border border-border">
-              <img
-                src={session.photo}
-                alt="Zdjęcie z treningu"
-                loading="lazy"
-                className="max-h-72 w-full object-cover"
-              />
-              <button
-                onClick={() => {
-                  const { photo: _p, ...rest } = session;
-                  setSession(rest);
-                }}
-                aria-label="Usuń zdjęcie treningu"
-                className="absolute right-2 top-2 rounded-full bg-background/80 p-1.5 backdrop-blur"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-          ) : (
-            <button
-              onClick={() => photoRef.current?.click()}
-              className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-border py-3 text-xs text-muted-foreground hover:border-primary hover:text-primary"
-            >
-              <Camera className="h-4 w-4" /> Zdjęcie do całego treningu
-            </button>
-          )}
-          <input
-            ref={photoRef}
-            type="file"
-            accept="image/*"
-            className="hidden"
-            onChange={(e) => {
-              void handleSessionPhoto(e.target.files?.[0]);
-              e.target.value = "";
-            }}
-          />
-        </div>
-
+        {/* Raport → Notatka (domyślnie zwinięta) → Podsumowanie → Rozkład — zwijanie w ui_prefs + sync */}
         {canReport ? (
           <div className="mt-6 rounded-2xl border border-primary/30 bg-card p-4">
             <div className="flex items-start gap-3">
@@ -833,78 +804,188 @@ function Index() {
           </div>
         ) : null}
 
+        <div className="mt-6 rounded-2xl border border-border bg-card p-4">
+          <button
+            type="button"
+            onClick={() => toggleTrainingPanel("training-note", noteCollapsed)}
+            className="flex w-full items-center gap-2 text-left"
+            aria-expanded={!noteCollapsed}
+          >
+            {noteCollapsed ? (
+              <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+            ) : (
+              <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />
+            )}
+            <h2 className="text-sm font-semibold text-foreground">Notatka do treningu</h2>
+            {noteCollapsed && session.note?.trim() ? (
+              <span className="ml-auto truncate text-[11px] text-muted-foreground max-w-[45%]">
+                {session.note.trim()}
+              </span>
+            ) : null}
+          </button>
+          {!noteCollapsed ? (
+            <div className="mt-2">
+              <textarea
+                value={session.note ?? ""}
+                onChange={(e) => setSession({ ...session, note: e.target.value })}
+                placeholder="Samopoczucie, sen, technika, plan na następny raz…"
+                rows={3}
+                className="w-full resize-none rounded-xl border border-input bg-secondary px-3 py-2 text-sm outline-none focus:border-primary"
+              />
+              {session.photo ? (
+                <div className="relative mt-2 overflow-hidden rounded-xl border border-border">
+                  <img
+                    src={session.photo}
+                    alt="Zdjęcie z treningu"
+                    loading="lazy"
+                    className="max-h-72 w-full object-cover"
+                  />
+                  <button
+                    onClick={() => {
+                      const { photo: _p, ...rest } = session;
+                      setSession(rest);
+                    }}
+                    aria-label="Usuń zdjęcie treningu"
+                    className="absolute right-2 top-2 rounded-full bg-background/80 p-1.5 backdrop-blur"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+              ) : (
+                <button
+                  onClick={() => photoRef.current?.click()}
+                  className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-border py-3 text-xs text-muted-foreground hover:border-primary hover:text-primary"
+                >
+                  <Camera className="h-4 w-4" /> Zdjęcie do całego treningu
+                </button>
+              )}
+              <input
+                ref={photoRef}
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={(e) => {
+                  void handleSessionPhoto(e.target.files?.[0]);
+                  e.target.value = "";
+                }}
+              />
+            </div>
+          ) : null}
+        </div>
+
         <div className="mt-6 rounded-2xl border border-primary/40 bg-card p-4">
-          <h2 className="flex items-center gap-1.5 text-sm font-semibold text-primary">
-            <Trophy className="h-4 w-4" /> Podsumowanie dnia
-          </h2>
-          <ul className="mt-3 space-y-2.5">
-            {insights.map((line, i) => (
-              <li
-                key={i}
-                className={`text-sm leading-snug ${
-                  line.tone === "good"
-                    ? "text-success"
-                    : line.tone === "bad"
-                      ? "text-danger"
-                      : "text-foreground"
-                }`}
-              >
-                {line.label ? (
-                  <span className="mb-0.5 block text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-                    {line.label}
-                  </span>
-                ) : null}
-                {line.text}
-              </li>
-            ))}
-          </ul>
+          <button
+            type="button"
+            onClick={() => toggleTrainingPanel("training-summary", summaryCollapsed)}
+            className="flex w-full items-center gap-2 text-left"
+            aria-expanded={!summaryCollapsed}
+          >
+            {summaryCollapsed ? (
+              <ChevronRight className="h-4 w-4 shrink-0 text-primary" />
+            ) : (
+              <ChevronDown className="h-4 w-4 shrink-0 text-primary" />
+            )}
+            <h2 className="flex items-center gap-1.5 text-sm font-semibold text-primary">
+              <Trophy className="h-4 w-4" /> Podsumowanie dnia
+            </h2>
+          </button>
+          {!summaryCollapsed ? (
+            <ul className="mt-3 space-y-2.5">
+              {insights.map((line, i) => (
+                <li
+                  key={i}
+                  className={`text-sm leading-snug ${
+                    line.tone === "good"
+                      ? "text-success"
+                      : line.tone === "bad"
+                        ? "text-danger"
+                        : "text-foreground"
+                  }`}
+                >
+                  {line.label ? (
+                    <span className="mb-0.5 block text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                      {line.label}
+                    </span>
+                  ) : null}
+                  {line.text}
+                </li>
+              ))}
+            </ul>
+          ) : null}
         </div>
 
         <div className="mt-6 rounded-2xl border border-border bg-card p-4">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-              Rozkład tygodnia
-            </h2>
             <button
-              onClick={() => setEditPlan((v) => !v)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1 text-xs text-foreground transition-colors hover:border-primary"
+              type="button"
+              onClick={() => toggleTrainingPanel("training-week", weekCollapsed)}
+              className="flex min-w-0 flex-1 items-center gap-2 text-left"
+              aria-expanded={!weekCollapsed}
             >
-              <Pencil className="h-3.5 w-3.5" /> {editPlan ? "Gotowe" : "Edytuj"}
+              {weekCollapsed ? (
+                <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+              ) : (
+                <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />
+              )}
+              <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+                Rozkład tygodnia
+              </h2>
             </button>
+            {!weekCollapsed ? (
+              <button
+                onClick={() => setEditPlan((v) => !v)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1 text-xs text-foreground transition-colors hover:border-primary"
+              >
+                <Pencil className="h-3.5 w-3.5" /> {editPlan ? "Gotowe" : "Edytuj"}
+              </button>
+            ) : null}
           </div>
-          <ul className="mt-3 space-y-1.5">
-            {[1, 2, 3, 4, 5, 6, 0].map((d) => (
-              <li key={d} className="flex items-center justify-between gap-3 text-sm">
-                <span className="text-muted-foreground">{DAY_NAMES[d]}</span>
-                {editPlan ? (
-                  <input
-                    value={plan[d] ?? ""}
-                    onChange={(e) => {
-                      const next = { ...plan, [d]: e.target.value };
-                      setPlan(next);
-                      savePlan(next);
-                      if (user) void pushPlan(user.id, next).catch(() => toast.warning("Rozkład zapisany na urządzeniu, ale nie w chmurze."));
-                    }}
-                    placeholder="np. Klata i plecy"
-                    className="w-48 rounded-lg border border-input bg-secondary px-2 py-1 text-right text-sm outline-none focus:border-primary"
-                  />
-                ) : (
-                  <span className="font-medium text-foreground">{plan[d]}</span>
-                )}
-              </li>
-            ))}
-          </ul>
-          {editPlan ? (
-            <button
-              onClick={() => {
-                setPlan({ ...DEFAULT_DAY_PLAN });
-                savePlan({ ...DEFAULT_DAY_PLAN });
-                if (user) void pushPlan(user.id, { ...DEFAULT_DAY_PLAN }).catch(() => toast.warning("Rozkład zapisany na urządzeniu, ale nie w chmurze."));
-              }}
-              className="mt-3 text-xs text-muted-foreground underline hover:text-primary"
-            >
-              Przywróć domyślny rozkład
-            </button>
+          {!weekCollapsed ? (
+            <>
+              <ul className="mt-3 space-y-1.5">
+                {[1, 2, 3, 4, 5, 6, 0].map((d) => (
+                  <li key={d} className="flex items-center justify-between gap-3 text-sm">
+                    <span className="text-muted-foreground">{DAY_NAMES[d]}</span>
+                    {editPlan ? (
+                      <input
+                        value={plan[d] ?? ""}
+                        onChange={(e) => {
+                          const next = { ...plan, [d]: e.target.value };
+                          setPlan(next);
+                          savePlan(next);
+                          if (user)
+                            void pushPlan(user.id, next).catch(() =>
+                              toast.warning(
+                                "Rozkład zapisany na urządzeniu, ale nie w chmurze.",
+                              ),
+                            );
+                        }}
+                        placeholder="np. Klata i plecy"
+                        className="w-48 rounded-lg border border-input bg-secondary px-2 py-1 text-right text-sm outline-none focus:border-primary"
+                      />
+                    ) : (
+                      <span className="font-medium text-foreground">{plan[d]}</span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+              {editPlan ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPlan({ ...DEFAULT_DAY_PLAN });
+                    savePlan({ ...DEFAULT_DAY_PLAN });
+                    if (user)
+                      void pushPlan(user.id, { ...DEFAULT_DAY_PLAN }).catch(() =>
+                        toast.warning("Rozkład zapisany na urządzeniu, ale nie w chmurze."),
+                      );
+                  }}
+                  className="mt-3 text-xs text-muted-foreground hover:text-foreground"
+                >
+                  Przywróć domyślny rozkład
+                </button>
+              ) : null}
+            </>
           ) : null}
         </div>
       </section>
