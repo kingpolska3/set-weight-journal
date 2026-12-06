@@ -18,6 +18,7 @@ function esc(value: unknown): string {
 }
 
 export type ReportMeta = {
+  /** Nazwa wyświetlana konta, z którego pobrano raport */
   athleteName?: string;
   trainerHint?: string;
 };
@@ -40,6 +41,29 @@ function formatDuration(session: Session): string | null {
   return null;
 }
 
+/** Fragment bezpieczny do nazwy pliku (bez spacji i znaków specjalnych). */
+export function sanitizeFilePart(raw: string): string {
+  const s = raw
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/ł/g, "l")
+    .replace(/Ł/g, "L")
+    .replace(/[^a-zA-Z0-9]+/g, "_")
+    .replace(/_+/g, "_")
+    .replace(/^_|_$/g, "");
+  return s || "Konto";
+}
+
+/**
+ * Nazwa pliku: NazwaWyswietlana_YYYY-MM-DD.pdf
+ * (data = dzień treningu z sesji)
+ */
+export function buildReportFileName(sessionDate: string, displayName?: string): string {
+  const name = sanitizeFilePart((displayName || "").trim() || "Konto");
+  const date = (sessionDate || "").trim() || "data";
+  return `${name}_${date}.pdf`;
+}
+
 /** Zwykły tekst raportu — do schowka, maila, WhatsApp. */
 export function buildSessionReportText(
   session: Session,
@@ -52,7 +76,9 @@ export function buildSessionReportText(
   const lines: string[] = [];
   lines.push("📋 RAPORT TRENINGOWY");
   lines.push("—".repeat(28));
-  if (meta.athleteName?.trim()) lines.push(`Podopieczny: ${meta.athleteName.trim()}`);
+  if (meta.athleteName?.trim()) {
+    lines.push(`Konto / podopieczny: ${meta.athleteName.trim()}`);
+  }
   lines.push(`Data: ${formatDatePL(session.date)}`);
   lines.push(`Dzień: ${dayLabel}`);
   if (session.deload) lines.push("Tryb: DELOAD (~50%)");
@@ -89,17 +115,24 @@ export function buildSessionReportText(
   return lines.join("\n");
 }
 
-/** PDF jednego dnia (drukuj → Zapisz jako PDF). */
+/**
+ * PDF jednego dnia.
+ * Otwiera podgląd z domyślną nazwą pliku: NazwaWyswietlana_YYYY-MM-DD.pdf
+ * (w oknie druku: „Zapisz jako PDF”).
+ * Zwraca zaproponowaną nazwę pliku.
+ */
 export function exportSessionReportPdf(
   session: Session,
   plan: WeekPlan,
   meta: ReportMeta = {},
-): void {
-  if (typeof window === "undefined") return;
+): string {
+  if (typeof window === "undefined") return "";
   const dayLabel = planForDate(session.date, plan);
   const vol = Math.round(Number(sessionVolume(session)) || 0);
   const dur = formatDuration(session);
-  const title = `Raport treningowy — ${formatDatePL(session.date)}`;
+  const fileName = buildReportFileName(session.date, meta.athleteName);
+  const titleForSave = fileName.replace(/\.pdf$/i, "");
+  const heading = `Raport treningowy — ${formatDatePL(session.date)}`;
 
   const rows = session.exercises
     .map((ex, i) => {
@@ -130,23 +163,32 @@ export function exportSessionReportPdf(
     .filter(Boolean)
     .join(" · ");
 
-  const html = `<!doctype html><html lang="pl"><head><meta charset="utf-8"><title>${esc(title)}</title>
+  const accountLine = meta.athleteName?.trim()
+    ? `<p class="meta account">Raport z konta: <strong>${esc(meta.athleteName.trim())}</strong></p>`
+    : `<p class="meta account">Raport z konta: <strong>niezalogowano / brak nazwy</strong></p>`;
+
+  const html = `<!doctype html><html lang="pl"><head><meta charset="utf-8"><title>${esc(titleForSave)}</title>
   <style>
     body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#111;margin:28px;line-height:1.4}
     h1{font-size:20px;margin:0 0 6px}
     h2{font-size:14px;margin:16px 0 6px}
     .meta{font-size:12px;color:#555;margin:0 0 4px}
+    .account{font-size:13px;color:#111;margin:8px 0}
     .box{border:1px solid #e4e4e7;border-radius:10px;padding:12px 14px;margin:12px 0;background:#fafafa}
     table{width:100%;border-collapse:collapse;font-size:12px;margin-top:8px}
     th,td{border:1px solid #ddd;padding:6px 8px;text-align:left;vertical-align:top}
     th{background:#f4f4f5}
     td.num,th:last-child{width:56px;text-align:center}
     .muted{font-size:11px;color:#666;margin-top:2px}
+    .hint{font-size:11px;color:#888;margin-top:16px}
     @page{margin:14mm}
+    @media print{
+      .no-print{display:none!important}
+    }
   </style></head><body>
-  <h1>${esc(title)}</h1>
+  <h1>${esc(heading)}</h1>
+  ${accountLine}
   <p class="meta">${esc(dayLabel)}${flags ? ` · ${esc(flags)}` : ""}</p>
-  ${meta.athleteName?.trim() ? `<p class="meta">Podopieczny: <strong>${esc(meta.athleteName)}</strong></p>` : ""}
   ${meta.trainerHint?.trim() ? `<p class="meta">Plan / trener: ${esc(meta.trainerHint)}</p>` : ""}
   <div class="box">
     <p class="meta" style="margin:0">Objętość: <strong>${esc(vol.toLocaleString("pl-PL"))} kg</strong>
@@ -163,7 +205,15 @@ export function exportSessionReportPdf(
       : ""
   }
   <p class="meta" style="margin-top:20px">Wygenerowano ${esc(new Date().toLocaleString("pl-PL"))} · Set Weight Journal</p>
-  <script>window.onload=function(){window.focus();window.print();};<\/script>
+  <p class="meta">Plik: <strong>${esc(fileName)}</strong></p>
+  <p class="hint no-print">W oknie druku wybierz „Zapisz jako PDF”. Sugerowana nazwa pliku jest ustawiona jako tytuł dokumentu.</p>
+  <script>
+    document.title = ${JSON.stringify(titleForSave)};
+    window.onload = function () {
+      window.focus();
+      setTimeout(function () { window.print(); }, 200);
+    };
+  <\/script>
   </body></html>`;
 
   const win = window.open("", "_blank");
@@ -172,6 +222,12 @@ export function exportSessionReportPdf(
   }
   win.document.write(html);
   win.document.close();
+  try {
+    win.document.title = titleForSave;
+  } catch {
+    /* ignore */
+  }
+  return fileName;
 }
 
 /** Udostępnij raport (system share / schowek). */
@@ -197,7 +253,6 @@ export async function shareSessionReport(
     } catch (e) {
       const name = (e as { name?: string })?.name;
       if (name === "AbortError") return "cancelled";
-      /* fall through to clipboard */
     }
   }
 
