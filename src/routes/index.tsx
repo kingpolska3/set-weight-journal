@@ -51,6 +51,12 @@ import {
   shareSessionReport,
 } from "@/lib/training-report";
 import {
+  getAssignedTrainer,
+  listTrainerTargets,
+  sendReportToTrainer,
+  type TrainerTarget,
+} from "@/lib/client-reports";
+import {
   DAY_NAMES,
   DEFAULT_DAY_PLAN,
   daySummary,
@@ -110,6 +116,9 @@ function Index() {
   const [reportOpen, setReportOpen] = useState(false);
   const [panelTick, setPanelTick] = useState(0);
   const [accountDisplayName, setAccountDisplayName] = useState("");
+  const [trainerPickerOpen, setTrainerPickerOpen] = useState(false);
+  const [trainerTargets, setTrainerTargets] = useState<TrainerTarget[]>([]);
+  const [sendingReport, setSendingReport] = useState(false);
 
   useEffect(() => {
     const cleanStart = new URLSearchParams(window.location.search).get("nowy") === "1";
@@ -791,19 +800,51 @@ function Index() {
                   type="button"
                   onClick={() => {
                     void (async () => {
+                      if (!user?.id) {
+                        toast.error("Zaloguj się, żeby wysłać raport trenerowi");
+                        return;
+                      }
                       try {
-                        const r = await shareSessionReport(session, plan, reportMeta);
-                        if (r === "shared") toast.success("Raport udostępniony");
-                        else if (r === "copied")
-                          toast.success("Skopiowano raport — wklej do czatu z trenerem");
+                        const targets = await listTrainerTargets(user.id);
+                        setTrainerTargets(targets);
+                        const assigned = getAssignedTrainer(targets);
+                        if (assigned && targets.filter((x) => x.source === "assigned").length === 1) {
+                          setSendingReport(true);
+                          const res = await sendReportToTrainer({
+                            session,
+                            plan,
+                            meta: reportMeta,
+                            target: assigned,
+                            clientUserId: user.id,
+                          });
+                          setSendingReport(false);
+                          if (res.ok) {
+                            toast.success(`Wysłano raport do: ${assigned.trainerName}`);
+                          } else {
+                            toast.error(res.error || "Nie udało się wysłać");
+                          }
+                          return;
+                        }
+                        if (targets.length === 0) {
+                          // brak listy — klasyczne udostępnianie
+                          const r = await shareSessionReport(session, plan, reportMeta);
+                          if (r === "shared") toast.success("Raport udostępniony");
+                          else if (r === "copied")
+                            toast.success("Skopiowano raport — wklej do czatu z trenerem");
+                          return;
+                        }
+                        setTrainerPickerOpen(true);
                       } catch {
-                        toast.error("Nie udało się udostępnić raportu");
+                        setSendingReport(false);
+                        toast.error("Nie udało się przygotować listy trenerów");
                       }
                     })();
                   }}
-                  className="flex w-full items-center justify-center gap-2 rounded-xl border border-border bg-secondary/50 py-2.5 text-sm font-medium text-foreground hover:border-primary"
+                  disabled={sendingReport}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl border border-border bg-secondary/50 py-2.5 text-sm font-medium text-foreground hover:border-primary disabled:opacity-60"
                 >
-                  <Share2 className="h-4 w-4 text-primary" /> Wyślij do trenera
+                  <Share2 className="h-4 w-4 text-primary" />{" "}
+                  {sendingReport ? "Wysyłanie…" : "Wyślij do trenera"}
                 </button>
                 <button
                   type="button"
@@ -1060,6 +1101,99 @@ function Index() {
               className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-primary px-2.5 py-1.5 text-xs font-semibold text-primary-foreground"
             >
               <Square className="h-3.5 w-3.5" /> Stop
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {trainerPickerOpen ? (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-4 sm:items-center"
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setTrainerPickerOpen(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl border border-border bg-card p-4 shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <p className="text-xs font-semibold uppercase tracking-wide text-primary">
+              Wyślij raport
+            </p>
+            <h2 className="mt-1 text-lg font-bold text-foreground">Wybierz trenera</h2>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Raport trafi do panelu trenera (Sesje). Przy jednym przypisanym trenerze wysyłka jest
+              automatyczna.
+            </p>
+            <ul className="mt-3 max-h-64 space-y-2 overflow-y-auto">
+              {trainerTargets.map((tr) => (
+                <li key={tr.trainerId + (tr.planId || "")}>
+                  <button
+                    type="button"
+                    disabled={sendingReport}
+                    onClick={() => {
+                      void (async () => {
+                        if (!user?.id) return;
+                        setSendingReport(true);
+                        try {
+                          const res = await sendReportToTrainer({
+                            session,
+                            plan,
+                            meta: reportMeta,
+                            target: tr,
+                            clientUserId: user.id,
+                          });
+                          if (res.ok) {
+                            toast.success(`Wysłano raport do: ${tr.trainerName}`);
+                            setTrainerPickerOpen(false);
+                          } else {
+                            toast.error(res.error || "Nie udało się wysłać");
+                          }
+                        } catch {
+                          toast.error("Błąd wysyłki raportu");
+                        } finally {
+                          setSendingReport(false);
+                        }
+                      })();
+                    }}
+                    className="flex w-full flex-col items-start rounded-xl border border-border bg-secondary/40 px-3 py-2.5 text-left hover:border-primary"
+                  >
+                    <span className="text-sm font-semibold text-foreground">{tr.trainerName}</span>
+                    <span className="text-[11px] text-muted-foreground">
+                      {tr.source === "assigned"
+                        ? "Przypisany (plan)"
+                        : tr.source === "booking"
+                          ? "Z rezerwacji"
+                          : "Dostępny publicznie"}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <button
+              type="button"
+              onClick={() => {
+                void (async () => {
+                  try {
+                    const r = await shareSessionReport(session, plan, reportMeta);
+                    if (r === "shared") toast.success("Raport udostępniony poza aplikacją");
+                    else if (r === "copied") toast.success("Skopiowano raport do schowka");
+                    setTrainerPickerOpen(false);
+                  } catch {
+                    toast.error("Nie udało się udostępnić");
+                  }
+                })();
+              }}
+              className="mt-3 w-full rounded-xl border border-dashed border-border py-2 text-xs text-muted-foreground"
+            >
+              Albo udostępnij / skopiuj poza aplikacją
+            </button>
+            <button
+              type="button"
+              onClick={() => setTrainerPickerOpen(false)}
+              className="mt-2 w-full py-1.5 text-xs text-muted-foreground"
+            >
+              Anuluj
             </button>
           </div>
         </div>
