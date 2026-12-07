@@ -729,29 +729,6 @@ function ClientDetail({
 }) {
   const navigate = useNavigate();
 
-  const progress = useMemo(() => {
-    let volume = 0;
-    let sets = 0;
-    const byEx = new Map<string, { name: string; volume: number; top: number }>();
-    for (const s of sessions) {
-      const as = clientSessionAsSession(s);
-      volume += sessionVolume(as);
-      for (const ex of as.exercises ?? []) {
-        const ws = workingSets(ex.sets ?? []);
-        sets += ws.length;
-        const key = (ex.name || "").toLowerCase().trim();
-        if (!key) continue;
-        const vol = ws.reduce((a, x) => a + (Number(x.weight) || 0) * (Number(x.reps) || 0), 0);
-        const top = ws.reduce((a, x) => Math.max(a, Number(x.weight) || 0), 0);
-        const prev = byEx.get(key);
-        if (!prev) byEx.set(key, { name: ex.name, volume: vol, top });
-        else byEx.set(key, { name: ex.name, volume: prev.volume + vol, top: Math.max(prev.top, top) });
-      }
-    }
-    const topEx = [...byEx.values()].sort((a, b) => b.volume - a.volume).slice(0, 6);
-    return { volume, sets, sessions: sessions.length, topEx };
-  }, [sessions]);
-
   const upcoming = bookings
     .filter((b) => b.status === "pending" || b.status === "confirmed")
     .sort((a, b) => (a.date + a.startMin).localeCompare(b.date + b.startMin))
@@ -891,31 +868,6 @@ function ClientDetail({
         )}
       </section>
 
-      {/* Postępy */}
-      <section className="rounded-2xl border border-border bg-card p-4">
-        <h2 className="text-sm font-semibold text-foreground">Postępy</h2>
-        <div className="mt-3 grid grid-cols-3 gap-2">
-          <Stat label="Sesje" value={String(progress.sessions)} />
-          <Stat label="Objętość" value={`${Math.round(progress.volume)} kg`} />
-          <Stat label="Serie" value={String(progress.sets)} />
-        </div>
-        {progress.topEx.length > 0 && (
-          <ul className="mt-3 space-y-1.5">
-            {progress.topEx.map((ex) => (
-              <li
-                key={ex.name}
-                className="flex justify-between text-xs text-muted-foreground"
-              >
-                <span className="truncate font-medium text-foreground">{ex.name}</span>
-                <span className="tabular-nums">
-                  max {ex.top} kg · {Math.round(ex.volume)} kg obj.
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
       {/* Notatki prywatne */}
       <section className="rounded-2xl border border-border bg-card p-4">
         <div className="flex items-center gap-2">
@@ -968,14 +920,6 @@ function ClientDetail({
   );
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="rounded-xl border border-border bg-secondary/40 px-2 py-2 text-center">
-      <p className="text-[10px] uppercase tracking-wide text-muted-foreground">{label}</p>
-      <p className="mt-0.5 text-sm font-semibold tabular-nums text-foreground">{value}</p>
-    </div>
-  );
-}
 
 function KalendarzTab({
   bookings,
