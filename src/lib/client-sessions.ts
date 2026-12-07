@@ -21,6 +21,8 @@ export type ClientSession = {
   startedAt?: string; // ISO
   endedAt?: string; // ISO
   updatedAt?: string; // ISO – sync
+  /** true = raport / trening wysłany przez podopiecznego (bez trenera na sali) */
+  fromClient?: boolean;
 };
 
 
@@ -80,10 +82,33 @@ function mergeSessions(a: ClientSession[], b: ClientSession[]): ClientSession[] 
   return [...map.values()].sort((x, y) => (x.date < y.date ? 1 : x.date > y.date ? -1 : 0));
 }
 
-export function loadClientSessions(planId: string): ClientSession[] {
-  return loadAll()
-    .filter((s) => s.planId === planId)
-    .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+function namesMatch(a: string, b: string): boolean {
+  const norm = (s: string) =>
+    s
+      .trim()
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "");
+  if (!a.trim() || !b.trim()) return false;
+  return norm(a) === norm(b);
+}
+
+/**
+ * Historia podopiecznego:
+ * - sesje z planId
+ * - raporty od klienta (fromClient) z tym samym planId lub pasującą nazwą
+ */
+export function loadClientSessions(planId: string, clientName?: string): ClientSession[] {
+  const all = loadAll();
+  const filtered = all.filter((s) => {
+    if (s.planId === planId) return true;
+    if (s.fromClient && clientName && namesMatch(s.clientName || "", clientName)) return true;
+    return false;
+  });
+  // dedupe by id
+  const map = new Map<string, ClientSession>();
+  for (const s of filtered) map.set(s.id, s);
+  return [...map.values()].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
 }
 
 export function loadAllClientSessions(): ClientSession[] {
@@ -128,6 +153,7 @@ function rowToSession(row: CloudRow): ClientSession {
 
 export async function syncClientSessionsFromCloud(
   planId: string,
+  opts?: { ownerId?: string | null; clientName?: string },
 ): Promise<ClientSession[]> {
   const { data, error } = await db
     .from("trainer_client_sessions")
@@ -136,14 +162,53 @@ export async function syncClientSessionsFromCloud(
 
   if (error) throw error;
 
-  const cloud = ((data ?? []) as CloudRow[]).map(rowToSession);
-  const merged = mergeSessions(
-    loadAll().filter((s) => s.planId === planId),
-    cloud,
-  );
-  const others = loadAll().filter((s) => s.planId !== planId);
-  saveAll([...others, ...merged]);
-  return merged.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+  let cloud = ((data ?? []) as CloudRow[]).map(rowToSession);
+
+  // Dodatkowo: wszystkie sesje właściciela (raporty z innym plan_id / fromClient)
+  if (opts?.ownerId) {
+    try {
+      const { data: allRows, error: e2 } = await db
+        .from("trainer_client_sessions")
+        .select("id, plan_id, owner_id, data")
+        .eq("owner_id", opts.ownerId);
+      if (!e2 && allRows) {
+        const extra = (allRows as CloudRow[])
+          .map(rowToSession)
+          .filter((s) => {
+            if (s.planId === planId) return true;
+            if (
+              s.fromClient &&
+              opts.clientName &&
+              namesMatch(s.clientName || "", opts.clientName)
+            )
+              return true;
+            return false;
+          });
+        cloud = mergeSessions(cloud, extra);
+      }
+    } catch {
+      /* ignore */
+    }
+  }
+
+  const localRelevant = loadAll().filter((s) => {
+    if (s.planId === planId) return true;
+    if (
+      s.fromClient &&
+      opts?.clientName &&
+      namesMatch(s.clientName || "", opts.clientName)
+    )
+      return true;
+    return false;
+  });
+  const merged = mergeSessions(localRelevant, cloud);
+  const keepIds = new Set(merged.map((s) => s.id));
+  const others = loadAll().filter((s) => !keepIds.has(s.id) && s.planId !== planId);
+  // zachowaj inne plany + zmergowane
+  const byId = new Map<string, ClientSession>();
+  for (const s of [...others, ...merged]) byId.set(s.id, s);
+  saveAll([...byId.values()]);
+  return loadClientSessions(planId, opts?.clientName);
 }
 
 
