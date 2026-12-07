@@ -17,11 +17,7 @@ import {
   type CorrectiveExercise,
   type PostureDefect,
 } from "@/lib/posture-defects";
-import {
-  fetchPlans,
-  savePlanData,
-  type PlanRow,
-} from "@/lib/trainer-plans";
+import { fetchPlans, savePlanData, type PlanRow } from "@/lib/trainer-plans";
 
 export const Route = createFileRoute("/wady-postawy")({
   head: () => ({
@@ -34,6 +30,7 @@ export const Route = createFileRoute("/wady-postawy")({
       },
     ],
   }),
+  component: WadyPostawyPage,
 });
 
 type ApplyState = {
@@ -41,7 +38,7 @@ type ApplyState = {
   selected: Set<string>;
 };
 
-export default function WadyPostawyPage() {
+function WadyPostawyPage() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const [openId, setOpenId] = useState<string | null>(POSTURE_DEFECTS[0]?.id ?? null);
@@ -53,9 +50,17 @@ export default function WadyPostawyPage() {
 
   useEffect(() => {
     if (!user?.id) return;
+    let cancelled = false;
     void fetchPlans(user.id)
-      .then(setPlans)
-      .catch(() => toast.error("Nie udało się wczytać podopiecznych"));
+      .then((list) => {
+        if (!cancelled) setPlans(list);
+      })
+      .catch(() => {
+        if (!cancelled) toast.error("Nie udało się wczytać podopiecznych");
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [user?.id]);
 
   const selectedPlan = useMemo(
@@ -108,7 +113,8 @@ export default function WadyPostawyPage() {
               ...newExercises.map((ex) => ({
                 ...ex,
                 note: `${ex.note || ""} · po sesji głównej`.trim(),
-                coachNote: `${ex.coachNote || ""} Wykonać po głównej części treningu.`.trim(),
+                coachNote:
+                  `${ex.coachNote || ""} Wykonać po głównej części treningu.`.trim(),
               })),
             ],
           }
@@ -173,7 +179,9 @@ export default function WadyPostawyPage() {
                   <Stethoscope className="h-4 w-4" />
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block text-sm font-semibold text-foreground">{d.title}</span>
+                  <span className="block text-sm font-semibold text-foreground">
+                    {d.title}
+                  </span>
                   <span className="mt-0.5 block text-[11px] text-muted-foreground">
                     {d.aliases.join(" · ")}
                   </span>
@@ -228,7 +236,9 @@ export default function WadyPostawyPage() {
                           <p className="text-sm font-medium text-foreground">{ex.name}</p>
                           <p className="mt-0.5 text-xs text-primary">{ex.prescription}</p>
                           {ex.note ? (
-                            <p className="mt-0.5 text-[11px] text-muted-foreground">{ex.note}</p>
+                            <p className="mt-0.5 text-[11px] text-muted-foreground">
+                              {ex.note}
+                            </p>
                           ) : null}
                         </li>
                       ))}
@@ -297,7 +307,9 @@ export default function WadyPostawyPage() {
                     >
                       <span
                         className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
-                          on ? "border-primary bg-primary text-primary-foreground" : "border-border"
+                          on
+                            ? "border-primary bg-primary text-primary-foreground"
+                            : "border-border"
                         }`}
                       >
                         {on ? <Check className="h-3 w-3" /> : null}
@@ -361,7 +373,9 @@ export default function WadyPostawyPage() {
                 <button
                   type="button"
                   className="text-primary underline"
-                  onClick={() => void navigate({ to: "/plany", search: { from: "trener" } })}
+                  onClick={() =>
+                    void navigate({ to: "/plany", search: { from: "trener" } })
+                  }
                 >
                   tworzeniu planów
                 </button>
