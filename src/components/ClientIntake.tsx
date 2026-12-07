@@ -37,7 +37,7 @@ export function syncTrainingDays(client: Client, selected: string[]): PlanDay[] 
 }
 
 export function ClientIntake({ client, onChange }: { client: Client; onChange: (c: Client) => void }) {
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(false);
   return <section className="mt-4 border-t border-border pt-3">
     <Button 
       variant="ghost" 
