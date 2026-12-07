@@ -1,6 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Eye,
+import { Bone, Eye,
   ArrowLeft,
   CalendarDays,
   ChevronRight,
@@ -398,8 +398,15 @@ function TrainerPanelPage() {
           </div>
           <button
             type="button"
+            onClick={() => void navigate({ to: "/wady-postawy" })}
+            className="flex w-full items-center justify-center gap-2 rounded-2xl border border-primary/40 bg-primary/10 py-3 text-sm font-semibold text-primary"
+          >
+            <Bone className="h-4 w-4" /> Wady postawy
+          </button>
+          <button
+            type="button"
             onClick={() => void navigate({ to: "/plany", search: { from: "trener" } })}
-            className="flex w-full items-center justify-center gap-2 rounded-2xl bg-primary py-3 text-sm font-semibold text-primary-foreground"
+            className="mt-2 flex w-full items-center justify-center gap-2 rounded-2xl bg-primary py-3 text-sm font-semibold text-primary-foreground"
           >
             <ClipboardList className="h-4 w-4" /> Tworzenie planów treningowych
           </button>
