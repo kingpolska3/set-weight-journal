@@ -761,15 +761,21 @@ function ClientEditor({
   };
 
   const refreshHistory = async () => {
+    const clientName = client.name || "";
     if (user) {
       try {
-        setClientHistory(await syncClientSessionsFromCloud(row.id));
+        setClientHistory(
+          await syncClientSessionsFromCloud(row.id, {
+            ownerId: user.id,
+            clientName,
+          }),
+        );
         return;
       } catch (e) {
         console.error(e);
       }
     }
-    setClientHistory(loadClientSessions(row.id));
+    setClientHistory(loadClientSessions(row.id, clientName));
   };
 
   useEffect(() => {
@@ -877,7 +883,7 @@ function ClientEditor({
           </div>
           {clientHistory.length === 0 ? (
             <p className="rounded-xl border border-dashed border-border px-3 py-3 text-xs text-muted-foreground">
-              Brak zapisanych treningów. Uruchom „Start” i zakończ sesję, aby pojawiła się tutaj.
+              Brak zapisanych treningów. Sesje z trenerem (Start) i raporty od podopiecznego pojawią się tu po synchronizacji.
             </p>
           ) : (
             <ul className="space-y-2">
@@ -893,7 +899,11 @@ function ClientEditor({
                 return (
                   <li
                     key={s.id}
-                    className="rounded-xl border border-border bg-secondary/30 px-3 py-2"
+                    className={`rounded-xl border px-3 py-2 ${
+                      s.fromClient
+                        ? "border-border bg-secondary/30"
+                        : "border-primary/25 bg-primary/5"
+                    }`}
                   >
                     <div className="flex items-start gap-2">
                       <button
@@ -908,6 +918,15 @@ function ClientEditor({
                           {vol.toLocaleString("pl-PL")} kg · {setsCount} serii ·{" "}
                           {s.exercises.length} ćw.
                         </p>
+                        <span
+                          className={`mt-1 inline-block rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${
+                            s.fromClient
+                              ? "bg-secondary text-muted-foreground"
+                              : "bg-primary/15 text-primary"
+                          }`}
+                        >
+                          {s.fromClient ? "Trening bez trenera" : "Trening z trenerem"}
+                        </span>
                       </button>
 
                       <div className="flex items-center gap-1">
