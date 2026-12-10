@@ -14,6 +14,9 @@ import {
   saveClientSessionWithCloud,
   syncClientSessionsFromCloud,
   clientSessionAsSession,
+  saveClientSessionDraft,
+  loadClientSessionDraft,
+  clearClientSessionDraft,
   type ClientSession,
 } from "@/lib/client-sessions";
 import { LOCAL_KEY, fetchPlans, type PlanRow } from "@/lib/trainer-plans";
@@ -53,6 +56,39 @@ function CoachWorkoutPage() {
   const [history, setHistory] = useState<Session[]>([]);
   const [ready, setReady] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [draftSavedAt, setDraftSavedAt] = useState<string | null>(null);
+
+  const persistDraft = (s: ClientSession | null) => {
+    if (!s || !planId) return;
+    saveClientSessionDraft(s, {
+      dayId: dayId || s.dayId || null,
+      sessionId: sessionId || null,
+    });
+    setDraftSavedAt(new Date().toISOString());
+  };
+
+  // Auto-zapis wersji roboczej przy zmianach
+  useEffect(() => {
+    if (!session || !planId || !ready) return;
+    const tmr = window.setTimeout(() => persistDraft(session), 400);
+    return () => window.clearTimeout(tmr);
+  }, [session, planId, dayId, sessionId, ready]);
+
+  // Zapis przy wyjściu / ukryciu karty
+  useEffect(() => {
+    const flush = () => persistDraft(session);
+    const onVis = () => {
+      if (document.visibilityState === "hidden") flush();
+    };
+    window.addEventListener("pagehide", flush);
+    document.addEventListener("visibilitychange", onVis);
+    return () => {
+      window.removeEventListener("pagehide", flush);
+      document.removeEventListener("visibilitychange", onVis);
+      flush();
+    };
+  }, [session, planId, dayId, sessionId]);
+
 
   useEffect(() => {
     if (authLoading) return;
@@ -161,17 +197,25 @@ function CoachWorkoutPage() {
           if (sessionId) {
             const existing = clientSessions.find((s) => s.id === sessionId);
             if (existing) {
-              const histSessions = clientSessions
-                .filter((s) => s.id !== existing.id)
-                .map(clientSessionAsSession);
-              setSession({
-                ...existing,
-                exercises: applyPreviousPerformance(
-                  existing.exercises,
-                  histSessions,
-                  existing.date || todayISO(),
-                ),
+              const savedDraft = loadClientSessionDraft(found.id, {
+                sessionId: existing.id,
               });
+              if (savedDraft) {
+                setSession(savedDraft);
+                toast.message("Przywrócono niedokończoną edycję");
+              } else {
+                const histSessions = clientSessions
+                  .filter((s) => s.id !== existing.id)
+                  .map(clientSessionAsSession);
+                setSession({
+                  ...existing,
+                  exercises: applyPreviousPerformance(
+                    existing.exercises,
+                    histSessions,
+                    existing.date || todayISO(),
+                  ),
+                });
+              }
             } else {
               toast.error("Nie znaleziono sesji do edycji");
             }
@@ -179,25 +223,19 @@ function CoachWorkoutPage() {
             // Start: zawsze buduj z AKTUALNEGO dnia planu, nigdy ze starej sesji
             const useDayId = snapshotDayId || dayId;
             const day = found.data.days.find((d) => d.id === useDayId);
-            const draft = day
-              ? planDayToClientSession(found.id, found.data, day)
-              : emptyClientSession(found.id, found.data);
-            const histSessions = clientSessions
-              .filter((s) => !sessionId || s.id !== sessionId)
-              .map(clientSessionAsSession);
-            setSession({
-              ...draft,
-              exercises: applyPreviousPerformance(
-                draft.exercises,
-                histSessions,
-                draft.date || todayISO(),
-              ),
+            const savedDraft = loadClientSessionDraft(found.id, {
+              dayId: snapshotDayId || dayId || null,
             });
-          } else {
-            // Wolny trening
-            {
-              const draft = emptyClientSession(found.id, found.data);
-              const histSessions = clientSessions.map(clientSessionAsSession);
+            if (savedDraft && !sessionId) {
+              setSession(savedDraft);
+              toast.message("Przywrócono wersję roboczą — możesz kontynuować trening");
+            } else {
+              const draft = day
+                ? planDayToClientSession(found.id, found.data, day)
+                : emptyClientSession(found.id, found.data);
+              const histSessions = clientSessions
+                .filter((s) => !sessionId || s.id !== sessionId)
+                .map(clientSessionAsSession);
               setSession({
                 ...draft,
                 exercises: applyPreviousPerformance(
@@ -206,6 +244,26 @@ function CoachWorkoutPage() {
                   draft.date || todayISO(),
                 ),
               });
+            }
+          } else {
+            // Wolny trening
+            {
+              const savedDraft = loadClientSessionDraft(found.id, { dayId: null });
+              if (savedDraft) {
+                setSession(savedDraft);
+                toast.message("Przywrócono wersję roboczą — możesz kontynuować trening");
+              } else {
+                const draft = emptyClientSession(found.id, found.data);
+                const histSessions = clientSessions.map(clientSessionAsSession);
+                setSession({
+                  ...draft,
+                  exercises: applyPreviousPerformance(
+                    draft.exercises,
+                    histSessions,
+                    draft.date || todayISO(),
+                  ),
+                });
+              }
             }
           }
         }
@@ -295,6 +353,10 @@ function CoachWorkoutPage() {
         return;
       }
 
+      clearClientSessionDraft(planId, {
+        dayId: dayId || done.dayId || null,
+        sessionId: sessionId || null,
+      });
       toast.success(
         sessionId
           ? `Zaktualizowano trening u ${done.clientName}`
@@ -345,9 +407,10 @@ function CoachWorkoutPage() {
           <Link
             to="/trener"
             search={{ tab: "podopieczni", client: planId }}
+            onClick={() => persistDraft(session)}
             className="inline-flex items-center gap-1 text-xs text-muted-foreground"
           >
-            <ArrowLeft className="h-3.5 w-3.5" /> Panel podopiecznego
+            <ArrowLeft className="h-3.5 w-3.5" /> Panel podopiecznego (zapisz roboczą)
           </Link>
           <div className="mt-2 flex items-center gap-2 text-primary">
             <Play className="h-4 w-4" />
@@ -361,6 +424,13 @@ function CoachWorkoutPage() {
           </p>
           <p className="mt-2 text-xs tabular-nums text-muted-foreground">
             {Math.round(totalVolume).toLocaleString("pl-PL")} kg · {session.exercises.length} ćw.
+          </p>
+          <p className="mt-2 rounded-xl border border-primary/30 bg-primary/10 px-3 py-2 text-[11px] text-primary">
+            Wersja robocza zapisuje się automatycznie. Możesz wyjść i wrócić do tego samego
+            Startu — dane (serie, ciężary, notatka) zostaną przywrócone.
+            {draftSavedAt
+              ? ` Ostatni zapis: ${new Date(draftSavedAt).toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}.`
+              : ""}
           </p>
         </div>
       </header>
