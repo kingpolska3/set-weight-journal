@@ -42,6 +42,79 @@ function parseRestToSeconds(raw?: string): number | undefined {
 
 const KEY = "trainer-client-sessions-v1";
 
+const DRAFT_KEY = "trainer-client-session-drafts-v1";
+
+type DraftMap = Record<string, ClientSession>;
+
+function draftKey(planId: string, dayId?: string | null, sessionId?: string | null): string {
+  if (sessionId) return `edit:${sessionId}`;
+  return `live:${planId}:${dayId || "free"}`;
+}
+
+function loadDraftMap(): DraftMap {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = localStorage.getItem(DRAFT_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as DraftMap;
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveDraftMap(map: DraftMap) {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(DRAFT_KEY, JSON.stringify(map));
+  } catch {
+    /* quota */
+  }
+}
+
+/** Zapis wersji roboczej (wyjście z treningu bez „Zapisz”). */
+export function saveClientSessionDraft(
+  session: ClientSession,
+  opts?: { dayId?: string | null; sessionId?: string | null },
+): void {
+  const key = draftKey(session.planId, opts?.dayId ?? session.dayId, opts?.sessionId);
+  const map = loadDraftMap();
+  map[key] = {
+    ...session,
+    updatedAt: new Date().toISOString(),
+  };
+  saveDraftMap(map);
+}
+
+export function loadClientSessionDraft(
+  planId: string,
+  opts?: { dayId?: string | null; sessionId?: string | null },
+): ClientSession | null {
+  const key = draftKey(planId, opts?.dayId, opts?.sessionId);
+  const s = loadDraftMap()[key];
+  return s && s.planId ? s : null;
+}
+
+export function clearClientSessionDraft(
+  planId: string,
+  opts?: { dayId?: string | null; sessionId?: string | null },
+): void {
+  const key = draftKey(planId, opts?.dayId, opts?.sessionId);
+  const map = loadDraftMap();
+  if (!(key in map)) return;
+  delete map[key];
+  saveDraftMap(map);
+}
+
+export function hasClientSessionDraft(
+  planId: string,
+  opts?: { dayId?: string | null; sessionId?: string | null },
+): boolean {
+  return Boolean(loadClientSessionDraft(planId, opts));
+}
+
+
+
 type Loose = {
   from: (t: string) => any; // eslint-disable-line @typescript-eslint/no-explicit-any
 };
