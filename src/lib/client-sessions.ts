@@ -3,6 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 import {
   todayISO,
   uid,
+  previousExercise,
   type Exercise,
   type Session,
   type SetEntry,
@@ -377,6 +378,54 @@ function exerciseFromPlan(ex: PlanExercise): Exercise {
     ...(restLabel ? { coachRest: restLabel } : {}),
     ...(noteHint ? { coachNote: noteHint } : {}),
   };
+}
+
+
+/**
+ * Podświetla w seriach ostatnie powtórzenia i ciężary z historii
+ * (tak jak w treningu własnym użytkownika).
+ */
+
+/**
+ * Podświetla w seriach ostatnie powtórzenia i ciężary z historii
+ * (tak jak w treningu własnym użytkownika).
+ */
+export function applyPreviousPerformance(
+  exercises: Exercise[],
+  history: Session[],
+  beforeDate: string,
+): Exercise[] {
+  return exercises.map((ex) => {
+    const name = (ex.name || "").trim();
+    if (!name) return ex;
+    const prev = previousExercise(history, beforeDate, name, { includeAll: true });
+    if (!prev) return ex;
+    const prevSets = prev.exercise.sets ?? [];
+    if (!prevSets.length) return ex;
+
+    const workPrev = prevSets.filter((s) => !s.warmup);
+    let workIdx = 0;
+    let warmIdx = 0;
+    const warmPrev = prevSets.filter((s) => s.warmup);
+
+    return {
+      ...ex,
+      sets: (ex.sets ?? []).map((s) => {
+        let p;
+        if (s.warmup) {
+          p = warmPrev[warmIdx++] ?? warmPrev[warmPrev.length - 1];
+        } else {
+          p = workPrev[workIdx++] ?? workPrev[workPrev.length - 1];
+        }
+        if (!p) return s;
+        const next = { ...s };
+        if (p.timeSec && p.timeSec > 0) next.prevTimeSec = p.timeSec;
+        if (p.reps && p.reps > 0) next.prevReps = p.reps;
+        if (p.weight && Number(p.weight) > 0) next.prevWeight = Number(p.weight);
+        return next;
+      }),
+    };
+  });
 }
 
 export function planDayToClientSession(
