@@ -656,13 +656,13 @@ export function nextSessionSuggestions(
     plannedReps = lo;
     plannedSets = lastCount;
     planTone = "up";
-    planText = `Plan: ${plannedSets}×${plannedReps}@${plannedWeight} kg${perSide} (górny zakres ${lo}–${hi} był domknięty – czas na +ciężar).`;
+    planText = `Plan: ${plannedSets}×${plannedReps}@${plannedWeight} kg${perSide} (górne powtórzenia domknięte – czas na +ciężar).`;
   } else if (lastMinReps < lo) {
     plannedWeight = roundToGymEquipment(Math.max(0, lastTop - step), eqType);
     plannedReps = lo;
     plannedSets = Math.max(lastCount, 3);
     planTone = "warn";
-    planText = `Plan: ${plannedSets}×${plannedReps}–${hi}@${plannedWeight} kg${perSide} (ostatnio ${lastMinReps} powt. poniżej zakresu ${lo}–${hi}).`;
+    planText = `Plan: ${plannedSets}×${plannedReps}–${hi}@${plannedWeight} kg${perSide} (ostatnio ${lastMinReps} powt. poniżej celu).`;
   } else if (lastMaxReps >= hi && lastMinReps < hi) {
     plannedWeight = lastTop;
     plannedReps = hi;
@@ -674,7 +674,7 @@ export function nextSessionSuggestions(
     plannedReps = Math.min(lastMinReps + 1, hi);
     plannedSets = lastCount;
     planTone = "info";
-    planText = `Plan: ${plannedSets}×${plannedReps}@${plannedWeight} kg${perSide} (zakres ${lo}–${hi}).`;
+    planText = `Plan: ${plannedSets}×${plannedReps}@${plannedWeight} kg${perSide}.`;
   }
 
   // ——— FEEDBACK NA ŻYWO, GDY SĄ JUŻ SERIE DZIŚ ———
@@ -692,12 +692,12 @@ export function nextSessionSuggestions(
     } else if (weightUp && todayMinReps >= lo) {
       out.push({
         tone: "up",
-        text: `Lepszy ciężar niż ostatnio (${lastTop} → ${todayTop} kg) przy min. ${todayMinReps} powt. Dobry progres – domknij pozostałe serie w zakresie ${lo}–${hi}.`,
+        text: `Lepszy ciężar niż ostatnio (${lastTop} → ${todayTop} kg) przy min. ${todayMinReps} powt. Dobry progres – domknij pozostałe serie.`,
       });
     } else if (weightUp && todayMinReps < lo) {
       out.push({
         tone: "warn",
-        text: `Ciężar wyższy (${todayTop} kg), ale najsłabsza seria ma tylko ${todayMinReps} powt. Lepiej ${roundToGymEquipment(todayTop - step, eqType)} kg i pełny zakres ${lo}–${hi}.`,
+        text: `Ciężar wyższy (${todayTop} kg), ale najsłabsza seria ma tylko ${todayMinReps} powt. Lepiej ${roundToGymEquipment(todayTop - step, eqType)} kg i pełne powtórzenia.`,
       });
     } else if (weightSame && todayMinReps >= hi) {
       const nextW = roundToGymEquipment(todayTop + step, eqType);
@@ -713,7 +713,7 @@ export function nextSessionSuggestions(
     } else if (weightSame) {
       out.push({
         tone: "info",
-        text: `Na ${todayTop} kg celuj w ${plannedReps}+ powt. we wszystkich seriach (zakres ${lo}–${hi}).`,
+        text: `Na ${todayTop} kg celuj w ${plannedReps}+ powt. we wszystkich seriach.`,
       });
     } else if (weightDown) {
       out.push({
