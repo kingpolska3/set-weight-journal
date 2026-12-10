@@ -136,6 +136,8 @@ export function ExerciseCard({
 
   const bumpRest = (i: number, s: { reps: number; weight: number }) => {
     if (!s.reps || !s.weight) return;
+    // Jeśli przerwa jest już zapisana przy tej serii — nie odpalaj kolejnego timera
+    if (exercise.sets[i]?.restSec) return;
     setRestSignal((prev) => ({ ...prev, [i]: (prev[i] ?? 0) + 1 }));
   };
 
@@ -423,8 +425,10 @@ export function ExerciseCard({
                 <RestTimer
                   compact
                   autoSignal={restSignal[i] ?? 0}
+                  saved={typeof set.restSec === "number" && set.restSec > 0}
                   {...(set.restSec !== undefined ? { presetSec: set.restSec } : {})}
                   onSave={(secVal) => updateSet(i, { restSec: secVal })}
+                  onClearSaved={() => updateSet(i, { restSec: undefined })}
                 />
               ) : null}
               <button
