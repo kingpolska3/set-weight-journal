@@ -68,6 +68,10 @@ function saveAll(list: ClientSession[]) {
   }
 }
 
+function sessionStamp(s: ClientSession): string {
+  return s.updatedAt || s.endedAt || s.startedAt || `${s.date}T00:00:00.000Z`;
+}
+
 function mergeSessions(a: ClientSession[], b: ClientSession[]): ClientSession[] {
   const map = new Map<string, ClientSession>();
   for (const s of [...a, ...b]) {
@@ -76,9 +80,7 @@ function mergeSessions(a: ClientSession[], b: ClientSession[]): ClientSession[] 
       map.set(s.id, s);
       continue;
     }
-    const tPrev = prev.endedAt || prev.startedAt || prev.date;
-    const tNext = s.endedAt || s.startedAt || s.date;
-    map.set(s.id, tNext >= tPrev ? s : prev);
+    map.set(s.id, sessionStamp(s) >= sessionStamp(prev) ? s : prev);
   }
   return [...map.values()].sort((x, y) => (x.date < y.date ? 1 : x.date > y.date ? -1 : 0));
 }
@@ -117,12 +119,20 @@ export function loadAllClientSessions(): ClientSession[] {
 }
 
 export function saveClientSession(session: ClientSession): ClientSession[] {
+  const stamped: ClientSession = {
+    ...session,
+    updatedAt: session.updatedAt || new Date().toISOString(),
+  };
+  if (!stamped.updatedAt || stamped.updatedAt === session.updatedAt) {
+    // zawsze odśwież przy lokalnym zapisie, by inne urządzenie wzięło nowszą wersję
+    stamped.updatedAt = new Date().toISOString();
+  }
   const all = loadAll();
-  const idx = all.findIndex((s) => s.id === session.id);
+  const idx = all.findIndex((s) => s.id === stamped.id);
   const next =
-    idx >= 0 ? all.map((s, i) => (i === idx ? session : s)) : [session, ...all];
+    idx >= 0 ? all.map((s, i) => (i === idx ? stamped : s)) : [stamped, ...all];
   saveAll(next);
-  return next.filter((s) => s.planId === session.planId);
+  return next.filter((s) => s.planId === stamped.planId);
 }
 
 export function removeClientSession(id: string): void {
@@ -150,6 +160,37 @@ function rowToSession(row: CloudRow): ClientSession {
     id: d.id || row.id,
     planId: d.planId || row.plan_id,
   };
+}
+
+
+/** Wypycha lokalne sesje do chmury (brakujące lub nowsze). */
+async function pushClientSessionsToCloud(
+  userId: string,
+  sessions: ClientSession[],
+  cloudIds: Map<string, string>, // id -> stamp
+): Promise<void> {
+  const toPush = sessions.filter((s) => {
+    if (!s.id || !s.planId) return false;
+    const cs = cloudIds.get(s.id);
+    return !cs || sessionStamp(s) > cs;
+  });
+  if (!toPush.length) return;
+
+  // upsert partiami po 20
+  for (let i = 0; i < toPush.length; i += 20) {
+    const chunk = toPush.slice(i, i + 20);
+    const { error } = await db.from("trainer_client_sessions").upsert(
+      chunk.map((s) => ({
+        id: s.id,
+        plan_id: s.planId,
+        owner_id: userId,
+        data: { ...s, updatedAt: sessionStamp(s) },
+        updated_at: sessionStamp(s),
+      })),
+      { onConflict: "id" },
+    );
+    if (error) throw error;
+  }
 }
 
 export async function syncClientSessionsFromCloud(
@@ -205,10 +246,21 @@ export async function syncClientSessionsFromCloud(
   const merged = mergeSessions(localRelevant, cloud);
   const keepIds = new Set(merged.map((s) => s.id));
   const others = loadAll().filter((s) => !keepIds.has(s.id) && s.planId !== planId);
-  // zachowaj inne plany + zmergowane
   const byId = new Map<string, ClientSession>();
   for (const s of [...others, ...merged]) byId.set(s.id, s);
   saveAll([...byId.values()]);
+
+  // PUSH lokalnych (ten plan / raporty) → chmura, żeby telefon i komputer miały to samo
+  if (opts?.ownerId) {
+    try {
+      const cloudStamp = new Map<string, string>();
+      for (const s of cloud) cloudStamp.set(s.id, sessionStamp(s));
+      await pushClientSessionsToCloud(opts.ownerId, merged, cloudStamp);
+    } catch (e) {
+      console.error("push client sessions", e);
+    }
+  }
+
   return loadClientSessions(planId, opts?.clientName);
 }
 
@@ -225,37 +277,39 @@ export async function syncAllClientSessionsFromCloud(
 
   const cloud = ((data ?? []) as CloudRow[]).map(rowToSession);
   const local = loadAll();
-  const byId = new Map<string, ClientSession>();
-  for (const s of local) byId.set(s.id, s);
-  for (const s of cloud) {
-    const prev = byId.get(s.id);
-    if (!prev) {
-      byId.set(s.id, s);
-      continue;
-    }
-    const pt = prev.updatedAt || prev.date || "";
-    const ct = s.updatedAt || s.date || "";
-    if (ct >= pt) byId.set(s.id, s);
-  }
-  const merged = [...byId.values()];
+  const merged = mergeSessions(local, cloud);
   saveAll(merged);
-  return merged;
+
+  // Wypchnij sesje tylko lokalne lub nowsze – wtedy telefon zobaczy to z komputera i odwrotnie
+  const cloudStamp = new Map<string, string>();
+  for (const s of cloud) cloudStamp.set(s.id, sessionStamp(s));
+  try {
+    await pushClientSessionsToCloud(userId, merged, cloudStamp);
+  } catch (e) {
+    console.error("push all client sessions", e);
+  }
+
+  return loadAllClientSessions();
 }
 
 export async function saveClientSessionWithCloud(
   session: ClientSession,
   userId?: string | null,
 ): Promise<ClientSession[]> {
-  const local = saveClientSession(session);
+  const withStamp: ClientSession = {
+    ...session,
+    updatedAt: new Date().toISOString(),
+  };
+  const local = saveClientSession(withStamp);
   if (!userId) return local;
 
   const { error } = await db.from("trainer_client_sessions").upsert(
     {
-      id: session.id,
-      plan_id: session.planId,
+      id: withStamp.id,
+      plan_id: withStamp.planId,
       owner_id: userId,
-      data: session,
-      updated_at: new Date().toISOString(),
+      data: withStamp,
+      updated_at: withStamp.updatedAt,
     },
     { onConflict: "id" },
   );
