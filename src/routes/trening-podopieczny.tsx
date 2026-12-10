@@ -9,6 +9,7 @@ import {
   emptyClientSession,
   loadClientSessions,
   planDayToClientSession,
+  applyPreviousPerformance,
   saveClientSession,
   saveClientSessionWithCloud,
   syncClientSessionsFromCloud,
@@ -16,7 +17,7 @@ import {
   type ClientSession,
 } from "@/lib/client-sessions";
 import { LOCAL_KEY, fetchPlans, type PlanRow } from "@/lib/trainer-plans";
-import { todayISO, uid, volume, type Exercise, type Session } from "@/lib/workout-store";
+import { normalizeName, todayISO, uid, volume, type Exercise, type Session } from "@/lib/workout-store";
 
 type Search = { plan?: string | undefined; day?: string | undefined; session?: string | undefined };
 
@@ -160,7 +161,17 @@ function CoachWorkoutPage() {
           if (sessionId) {
             const existing = clientSessions.find((s) => s.id === sessionId);
             if (existing) {
-              setSession(existing);
+              const histSessions = clientSessions
+                .filter((s) => s.id !== existing.id)
+                .map(clientSessionAsSession);
+              setSession({
+                ...existing,
+                exercises: applyPreviousPerformance(
+                  existing.exercises,
+                  histSessions,
+                  existing.date || todayISO(),
+                ),
+              });
             } else {
               toast.error("Nie znaleziono sesji do edycji");
             }
@@ -171,10 +182,31 @@ function CoachWorkoutPage() {
             const draft = day
               ? planDayToClientSession(found.id, found.data, day)
               : emptyClientSession(found.id, found.data);
-            setSession(draft);
+            const histSessions = clientSessions
+              .filter((s) => !sessionId || s.id !== sessionId)
+              .map(clientSessionAsSession);
+            setSession({
+              ...draft,
+              exercises: applyPreviousPerformance(
+                draft.exercises,
+                histSessions,
+                draft.date || todayISO(),
+              ),
+            });
           } else {
             // Wolny trening
-            setSession(emptyClientSession(found.id, found.data));
+            {
+              const draft = emptyClientSession(found.id, found.data);
+              const histSessions = clientSessions.map(clientSessionAsSession);
+              setSession({
+                ...draft,
+                exercises: applyPreviousPerformance(
+                  draft.exercises,
+                  histSessions,
+                  draft.date || todayISO(),
+                ),
+              });
+            }
           }
         }
       } catch (e) {
@@ -197,7 +229,13 @@ function CoachWorkoutPage() {
   const patchExercise = (index: number, ex: Exercise) => {
     setSession((s) => {
       if (!s) return s;
-      return { ...s, exercises: s.exercises.map((e, i) => (i === index ? ex : e)) };
+      const prev = s.exercises[index];
+      let nextEx = ex;
+      if (prev && normalizeName(prev.name) !== normalizeName(ex.name) && ex.name.trim()) {
+        const histSessions = history;
+        nextEx = applyPreviousPerformance([ex], histSessions, s.date || todayISO())[0] ?? ex;
+      }
+      return { ...s, exercises: s.exercises.map((e, i) => (i === index ? nextEx : e)) };
     });
   };
 
