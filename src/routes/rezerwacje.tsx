@@ -392,7 +392,7 @@ function BookingsPage() {
               {(
                 [
                   [1, "1. Trener"],
-                  [2, "2. Dzień"],
+                  [2, "2. Siłownia i dzień"],
                   [3, "3. Godzina"],
                 ] as const
               ).map(([n, label]) => (
@@ -482,90 +482,109 @@ function BookingsPage() {
                   </p>
                 </div>
 
-                <div className="rounded-2xl border border-border bg-card p-4 space-y-3">
+                <div className="rounded-2xl border border-border bg-card p-4 space-y-4">
                   <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-                    Krok 2 · Dzień
+                    Krok 2 · Siłownia i dzień
                   </p>
-                  {dayOptions.length === 0 ? (
-                    <p className="text-sm text-muted-foreground">Brak wolnych dni w najbliższym czasie.</p>
-                  ) : (
-                    <div className="grid grid-cols-4 sm:grid-cols-7 gap-2">
-                      {dayOptions.slice(0, 28).map((d) => {
-                        const active = selectedDate === d.date;
-                        return (
+
+                  {activeLocations(selectedTrainer).length > 0 ? (
+                    <div className="space-y-2">
+                      <p className="text-xs font-medium text-foreground">1. Siłownia / miejsce</p>
+                      <p className="text-[11px] text-muted-foreground">
+                        Najpierw wybierz miejsce. Godziny są wspólne dla wszystkich lokalizacji – trener
+                        nie może mieć dwóch treningów o tej samej porze na różnych siłowniach.
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        {activeLocations(selectedTrainer).map((loc) => (
                           <button
-                            key={d.date}
+                            key={loc}
                             type="button"
-                            onClick={() => {
-                              setSelectedDate(d.date);
-                              if (!d.blocked) setBookStep(3);
-                            }}
-                            title={
-                              d.blocked
-                                ? d.reason
-                                  ? `Niedostępny: ${d.reason}`
-                                  : "Trener niedostępny w wybranym dniu"
-                                : undefined
-                            }
-                            className={`relative flex h-[4.25rem] w-full flex-col items-center justify-center rounded-xl px-1 py-2 text-xs font-medium tabular-nums ${
-                              d.blocked
-                                ? active
-                                  ? "border border-destructive/50 bg-destructive/15 text-destructive"
-                                  : "border border-dashed border-border bg-secondary/50 text-muted-foreground"
-                                : active
-                                  ? "bg-primary text-primary-foreground"
-                                  : "bg-secondary text-foreground"
+                            onClick={() => setSelectedLocation(loc)}
+                            className={`rounded-full px-3 py-1.5 text-xs font-medium ${
+                              selectedLocation === loc
+                                ? "bg-primary text-primary-foreground"
+                                : "bg-secondary text-foreground"
                             }`}
                           >
-                            <span
-                              className={`text-[10px] font-semibold uppercase opacity-80 ${
-                                d.blocked && !active ? "line-through" : ""
+                            {loc}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  ) : null}
+
+                  <div className="space-y-2">
+                    <p className="text-xs font-medium text-foreground">
+                      {activeLocations(selectedTrainer).length > 0 ? "2. Dzień" : "Dzień"}
+                    </p>
+                    {activeLocations(selectedTrainer).length > 1 && !selectedLocation ? (
+                      <p className="text-[11px] text-amber-400/90">
+                        Wybierz siłownię powyżej, a potem dzień.
+                      </p>
+                    ) : null}
+                    {dayOptions.length === 0 ? (
+                      <p className="text-sm text-muted-foreground">
+                        Brak wolnych dni w najbliższym czasie.
+                      </p>
+                    ) : (
+                      <div className="grid grid-cols-4 gap-2 sm:grid-cols-7">
+                        {dayOptions.slice(0, 28).map((d) => {
+                          const active = selectedDate === d.date;
+                          const needLoc =
+                            activeLocations(selectedTrainer).length > 1 && !selectedLocation;
+                          return (
+                            <button
+                              key={d.date}
+                              type="button"
+                              disabled={needLoc}
+                              onClick={() => {
+                                if (needLoc) return;
+                                setSelectedDate(d.date);
+                                if (!d.blocked) setBookStep(3);
+                              }}
+                              title={
+                                needLoc
+                                  ? "Najpierw wybierz siłownię"
+                                  : d.blocked
+                                    ? d.reason
+                                      ? `Niedostępny: ${d.reason}`
+                                      : "Trener niedostępny w wybranym dniu"
+                                    : undefined
+                              }
+                              className={`relative flex h-[4.25rem] w-full flex-col items-center justify-center rounded-xl px-1 py-2 text-xs font-medium tabular-nums disabled:cursor-not-allowed disabled:opacity-40 ${
+                                d.blocked
+                                  ? active
+                                    ? "border border-destructive/50 bg-destructive/15 text-destructive"
+                                    : "border border-dashed border-border bg-secondary/50 text-muted-foreground"
+                                  : active
+                                    ? "bg-primary text-primary-foreground"
+                                    : "bg-secondary text-foreground"
                               }`}
                             >
-                              {weekdayPL(d.date)}
-                            </span>
-                            <span className={`leading-tight ${d.blocked && !active ? "line-through" : ""}`}>
-                              {formatDatePL(d.date)}
-                            </span>
-                            {d.blocked ? (
-                              <span className="mt-0.5 text-[9px] font-bold uppercase tracking-wide text-destructive no-underline">
-                                off
+                              <span
+                                className={`text-[10px] font-semibold uppercase opacity-80 ${
+                                  d.blocked && !active ? "line-through" : ""
+                                }`}
+                              >
+                                {weekdayPL(d.date)}
                               </span>
-                            ) : null}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-
-                {activeLocations(selectedTrainer).length > 0 ? (
-                  <div className="rounded-2xl border border-border bg-card p-4 space-y-2">
-                    <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-                      Siłownia / miejsce
-                    </p>
-                    <p className="text-[11px] text-muted-foreground">
-                      Godziny są wspólne dla wszystkich lokalizacji – trener nie może mieć dwóch
-                      treningów o tej samej porze na różnych siłowniach.
-                    </p>
-                    <div className="flex flex-wrap gap-2">
-                      {activeLocations(selectedTrainer).map((loc) => (
-                        <button
-                          key={loc}
-                          type="button"
-                          onClick={() => setSelectedLocation(loc)}
-                          className={`rounded-full px-3 py-1.5 text-xs font-medium ${
-                            selectedLocation === loc
-                              ? "bg-primary text-primary-foreground"
-                              : "bg-secondary text-foreground"
-                          }`}
-                        >
-                          {loc}
-                        </button>
-                      ))}
-                    </div>
+                              <span
+                                className={`leading-tight ${d.blocked && !active ? "line-through" : ""}`}
+                              >
+                                {formatDatePL(d.date)}
+                              </span>
+                              {d.blocked ? (
+                                <span className="mt-0.5 text-[9px] font-bold uppercase tracking-wide text-destructive no-underline">
+                                  off
+                                </span>
+                              ) : null}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
-                ) : null}
+                </div>
 
                 {selectedDate && bookStep >= 3 ? (
                   <div className="rounded-2xl border border-border bg-card p-4 space-y-3">
@@ -574,7 +593,7 @@ function BookingsPage() {
                     </p>
                     {activeLocations(selectedTrainer).length > 1 && !selectedLocation ? (
                       <p className="text-sm text-amber-400/90">
-                        Najpierw wybierz siłownię powyżej, potem godzinę.
+                        Wróć do kroku 2 i wybierz siłownię, potem godzinę.
                       </p>
                     ) : null}
                     {selectedDayMeta?.blocked ? (
