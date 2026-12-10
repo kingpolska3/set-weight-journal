@@ -823,50 +823,73 @@ function ClientDetail({
       <section className="rounded-2xl border border-border bg-card p-4">
         <h2 className="text-sm font-semibold text-foreground">Historia treningów</h2>
         <p className="mt-0.5 text-[11px] text-muted-foreground">
-          Synchronizowana w chmurze między urządzeniami tego konta. Możesz edytować i usuwać.
+          Synchronizowana w chmurze między urządzeniami. Sesje z Tobą i raporty od podopiecznego.
         </p>
         {sessions.length === 0 ? (
-          <p className="mt-2 text-xs text-muted-foreground">Brak zapisanych sesji.</p>
+          <p className="mt-2 text-xs text-muted-foreground">
+            Brak zapisanych treningów. Uruchom Start albo poczekaj na raport od podopiecznego.
+          </p>
         ) : (
           <ul className="mt-3 space-y-2">
-            {sessions.slice(0, 30).map((s) => {
+            {sessions.slice(0, 40).map((s) => {
               const vol = sessionVolume(clientSessionAsSession(s));
+              const setsCount = (s.exercises ?? []).reduce(
+                (n, ex) => n + workingSets(ex.sets ?? []).length,
+                0,
+              );
+              const fromClient = isClientOriginSession(s) || Boolean(s.fromClient);
               return (
                 <li
                   key={s.id}
-                  className="flex items-center justify-between gap-2 rounded-lg border border-border/70 px-3 py-2 text-xs"
+                  className={`rounded-xl border px-3 py-2 ${
+                    fromClient
+                      ? "border-border bg-secondary/30"
+                      : "border-primary/25 bg-primary/5"
+                  }`}
                 >
-                  <div className="min-w-0">
-                    <p className="font-medium text-foreground">
-                      {shortDatePL(s.date)}
-                      {s.dayName ? ` · ${s.dayName}` : ""}
-                    </p>
-                    <p className="text-muted-foreground">
-                      {(s.exercises ?? []).length} ćw. · {Math.round(vol)} kg
-                    </p>
-                  </div>
-                  <div className="flex shrink-0 gap-1">
-                    <button
-                      type="button"
-                      title="Edytuj trening"
-                      onClick={() =>
-                        void navigate({
-                          to: "/trening-podopieczny",
-                          search: { plan: plan.id, session: s.id },
-                        })
-                      }
-                      className="rounded-lg border border-border p-1.5 text-muted-foreground hover:border-primary hover:text-primary"
-                    >
-                      <Pencil className="h-3.5 w-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      title="Usuń trening"
-                      onClick={() => void deleteSession(s.id)}
-                      className="rounded-lg border border-border p-1.5 text-muted-foreground hover:border-destructive hover:text-destructive"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
+                  <div className="flex items-start gap-2">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-medium text-foreground">
+                        {s.date}
+                        {s.dayName ? ` · ${s.dayName}` : ""}
+                      </p>
+                      <p className="text-[11px] tabular-nums text-muted-foreground">
+                        {Math.round(vol).toLocaleString("pl-PL")} kg · {setsCount} serii ·{" "}
+                        {(s.exercises ?? []).length} ćw.
+                      </p>
+                      <span
+                        className={`mt-1 inline-block rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${
+                          fromClient
+                            ? "bg-secondary text-muted-foreground"
+                            : "bg-primary/15 text-primary"
+                        }`}
+                      >
+                        {fromClient ? "Trening bez trenera" : "Trening z trenerem"}
+                      </span>
+                    </div>
+                    <div className="flex shrink-0 gap-1">
+                      <button
+                        type="button"
+                        title="Edytuj trening"
+                        onClick={() =>
+                          void navigate({
+                            to: "/trening-podopieczny",
+                            search: { plan: plan.id, session: s.id },
+                          })
+                        }
+                        className="rounded-lg border border-border p-1.5 text-muted-foreground hover:border-primary hover:text-primary"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        title="Usuń trening"
+                        onClick={() => void deleteSession(s.id)}
+                        className="rounded-lg border border-border p-1.5 text-muted-foreground hover:border-destructive hover:text-destructive"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
                   </div>
                 </li>
               );
