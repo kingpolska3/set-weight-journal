@@ -327,36 +327,19 @@ function PlansPage() {
         ))}
       </datalist>
       <header className="border-b border-border px-4 pb-5 pt-8">
-        <div className="mx-auto max-w-2xl flex items-center justify-between">
-          <div>
-            <Link
-              to={from === "trener" ? "/trener" : "/narzedzia"}
-              className="inline-flex items-center gap-1 text-xs text-muted-foreground"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" />{" "}
-              {from === "trener" ? "Panel trenera" : "Narzędzia"}
-            </Link>
-            <div className="mt-2 flex items-center gap-2 text-primary">
-              <ClipboardList className="h-5 w-5" />
-              <span className="text-xs font-semibold uppercase tracking-[0.2em]">Dziennik trenera</span>
-            </div>
-            <h1 className="mt-2 text-2xl font-bold text-foreground">Tworzenie planów treningowych</h1>
-          </div>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              try {
-                sessionStorage.removeItem("trainer-workspace-open-v1");
-                localStorage.removeItem("trainer-auth-unlocked-v1");
-              } catch { /* ignore */ }
-              toast.message("Wylogowano z dziennika trenera");
-              void navigate({ to: "/narzedzia" });
-            }}
+        <div className="mx-auto max-w-2xl">
+          <Link
+            to={from === "trener" ? "/trener" : "/narzedzia"}
+            className="inline-flex items-center gap-1 text-xs text-muted-foreground"
           >
-            Wyloguj z konta trenerskiego
-          </Button>
+            <ArrowLeft className="h-3.5 w-3.5" />{" "}
+            {from === "trener" ? "Panel trenera" : "Narzędzia"}
+          </Link>
+          <div className="mt-2 flex items-center gap-2 text-primary">
+            <ClipboardList className="h-5 w-5" />
+            <span className="text-xs font-semibold uppercase tracking-[0.2em]">Dziennik trenera</span>
+          </div>
+          <h1 className="mt-2 text-2xl font-bold text-foreground">Tworzenie planów treningowych</h1>
         </div>
       </header>
       <section className="mx-auto max-w-2xl space-y-4 px-4 py-6">
