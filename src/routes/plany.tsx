@@ -34,12 +34,7 @@ import {
   volume,
   workingSets,
 } from "@/lib/workout-store";
-import {
-  loadClientSessions,
-  removeClientSessionWithCloud,
-  syncClientSessionsFromCloud,
-  type ClientSession,
-} from "@/lib/client-sessions";
+;
 import {
   LOCAL_KEY,
   claimLink,
@@ -739,8 +734,6 @@ function ClientEditor({
   const setDays = (days: PlanDay[]) => onChange({ ...client, days });
   const patchDay = (d: PlanDay) => setDays(client.days.map((x) => (x.id === d.id ? d : x)));
 
-  const [clientHistory, setClientHistory] = useState<ClientSession[]>([]);
-  const [openHistoryId, setOpenHistoryId] = useState<string | null>(null);
   /** Zwijanie dni planu – true = zwinięty (persystencja + chmura) */
   const [collapsedDays, setCollapsedDays] = useState<Record<string, boolean>>(() =>
     getCollapsedPlanDays(row.id),
@@ -759,33 +752,6 @@ function ClientEditor({
       return { ...prev, [dayId]: nextCollapsed };
     });
   };
-
-  const refreshHistory = async () => {
-    const clientName = client.name || "";
-    if (user) {
-      try {
-        setClientHistory(
-          await syncClientSessionsFromCloud(row.id, {
-            ownerId: user.id,
-            clientName,
-          }),
-        );
-        return;
-      } catch (e) {
-        console.error(e);
-      }
-    }
-    setClientHistory(loadClientSessions(row.id, clientName));
-  };
-
-  useEffect(() => {
-    void refreshHistory();
-    const onVis = () => {
-      if (document.visibilityState === "visible") void refreshHistory();
-    };
-    document.addEventListener("visibilitychange", onVis);
-    return () => document.removeEventListener("visibilitychange", onVis);
-  }, [row.id, user?.id]);
 
   return (
     <div className="space-y-3">
@@ -867,129 +833,6 @@ function ClientEditor({
             </p>
           </div>
         ) : null}
-
-        <div className="mt-3 space-y-2 border-t border-border pt-3">
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-              Historia treningów
-            </p>
-            <button
-              type="button"
-              onClick={() => void refreshHistory()}
-              className="text-[11px] font-medium text-primary"
-            >
-              Odśwież
-            </button>
-          </div>
-          {clientHistory.length === 0 ? (
-            <p className="rounded-xl border border-dashed border-border px-3 py-3 text-xs text-muted-foreground">
-              Brak zapisanych treningów. Sesje z trenerem (Start) i raporty od podopiecznego pojawią się tu po synchronizacji.
-            </p>
-          ) : (
-            <ul className="space-y-2">
-              {clientHistory.map((s) => {
-                const vol = Math.round(
-                  s.exercises.reduce((sum, ex) => sum + volume(ex.sets), 0),
-                );
-                const setsCount = s.exercises.reduce(
-                  (n, ex) => n + workingSets(ex.sets).length,
-                  0,
-                );
-                const open = openHistoryId === s.id;
-                return (
-                  <li
-                    key={s.id}
-                    className={`rounded-xl border px-3 py-2 ${
-                      s.fromClient
-                        ? "border-border bg-secondary/30"
-                        : "border-primary/25 bg-primary/5"
-                    }`}
-                  >
-                    <div className="flex items-start gap-2">
-                      <button
-                        type="button"
-                        className="min-w-0 flex-1 text-left"
-                        onClick={() => setOpenHistoryId(open ? null : s.id)}
-                      >
-                        <p className="text-sm font-medium text-foreground">
-                          {s.date} · {s.dayName}
-                        </p>
-                        <p className="text-[11px] tabular-nums text-muted-foreground">
-                          {vol.toLocaleString("pl-PL")} kg · {setsCount} serii ·{" "}
-                          {s.exercises.length} ćw.
-                        </p>
-                        <span
-                          className={`mt-1 inline-block rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${
-                            s.fromClient
-                              ? "bg-secondary text-muted-foreground"
-                              : "bg-primary/15 text-primary"
-                          }`}
-                        >
-                          {s.fromClient ? "Trening bez trenera" : "Trening z trenerem"}
-                        </span>
-                      </button>
-
-                      <div className="flex items-center gap-1">
-                        {!readOnly ? (
-                          <Link
-                            to="/trening-podopieczny"
-                            search={{ plan: row.id, session: s.id }}
-                            className="rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-secondary hover:text-primary"
-                            title="Edytuj trening"
-                          >
-                            <Pencil className="h-4 w-4" />
-                          </Link>
-                        ) : null}
-
-                        {!readOnly ? (
-                          <button
-                            type="button"
-                            aria-label="Usuń sesję"
-                            className="shrink-0 p-1.5 text-muted-foreground hover:text-danger"
-                            onClick={() => {
-                              if (!confirm(`Usunąć trening z ${s.date}?`)) return;
-                              void (async () => {
-                                try {
-                                  await removeClientSessionWithCloud(s.id, user?.id);
-                                  await refreshHistory();
-                                  toast.success("Usunięto z historii");
-                                } catch {
-                                  toast.error("Nie udało się usunąć z chmury");
-                                }
-                              })();
-                            }}
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </button>
-                        ) : null}
-                      </div>
-                    </div>
-                    {open ? (
-                      <ul className="mt-2 space-y-1 border-t border-border pt-2">
-                        {s.exercises.map((ex, i) => (
-                          <li key={ex.id || i} className="text-xs text-muted-foreground">
-                            <span className="font-medium text-foreground">
-                              {i + 1}. {ex.name}
-                            </span>
-                            {" — "}
-                            {workingSets(ex.sets)
-                              .map((set) => `${formatRepsOrTime(set)}×${set.weight}kg`)
-                              .join(", ") || "brak serii"}
-                          </li>
-                        ))}
-                        {s.note ? (
-                          <li className="text-[11px] italic text-muted-foreground">
-                            Notatka: {s.note}
-                          </li>
-                        ) : null}
-                      </ul>
-                    ) : null}
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </div>
 
         {row.access === "owner" || row.access === "local" ? (
           <ClientIntake client={client} onChange={onChange} />
