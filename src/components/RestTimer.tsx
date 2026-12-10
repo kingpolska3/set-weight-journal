@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Play, RotateCcw, Timer } from "lucide-react";
+import { Play, RotateCcw, Timer, X } from "lucide-react";
 import {
   DEFAULT_REST,
   formatRest,
@@ -11,25 +11,37 @@ import {
   type RestSettings,
 } from "@/lib/rest-settings";
 
-/** Kompaktowy timer przerwy – jeden przy każdej serii. */
+/**
+ * Kompaktowy timer przerwy.
+ * Odliczanie oparte o Date.now() — działa też gdy ekran telefonu jest wyłączony
+ * (JS w tle bywa throttlowany, ale po powrocie dogania realny czas).
+ */
 export function RestTimer({
   onSave,
+  onClearSaved,
   compact = false,
   autoSignal = 0,
-  /** Czas z planu/szablonu (sekundy). Gdy jest — ma pierwszeństwo przed globalnym ustawieniem. */
+  /** Zapisany / docelowy czas przerwy (sekundy). */
   presetSec,
+  /** Gdy true — przerwa już zapisana przy serii; nie auto-startuj kolejnego timera. */
+  saved = false,
 }: {
   onSave?: (sec: number) => void;
+  onClearSaved?: () => void;
   compact?: boolean;
   autoSignal?: number;
   presetSec?: number;
+  saved?: boolean;
 }) {
   const [settings, setSettings] = useState<RestSettings>(DEFAULT_REST);
-  const [sec, setSec] = useState(0);
   const [running, setRunning] = useState(false);
   const [done, setDone] = useState(false);
-  const ref = useRef<ReturnType<typeof setInterval> | null>(null);
+  /** Uplynięte sekundy (wyliczane z wall-clock). */
+  const [sec, setSec] = useState(0);
+  const startAtRef = useRef<number | null>(null);
   const firedRef = useRef(false);
+  const onSaveRef = useRef(onSave);
+  onSaveRef.current = onSave;
 
   const targetSec =
     typeof presetSec === "number" && presetSec > 0 ? presetSec : settings.seconds;
@@ -38,22 +50,48 @@ export function RestTimer({
     setSettings(loadRest());
   }, []);
 
+  /** Tick oparty o czas systemowy — odporny na uśpienie ekranu. */
   useEffect(() => {
-    if (!running) return;
-    ref.current = setInterval(() => setSec((s) => s + 1), 1000);
+    if (!running || startAtRef.current == null) return;
+
+    const tick = () => {
+      if (startAtRef.current == null) return;
+      const elapsed = Math.floor((Date.now() - startAtRef.current) / 1000);
+      setSec(elapsed);
+    };
+
+    tick();
+    const id = window.setInterval(tick, 250);
+
+    const onVis = () => {
+      if (document.visibilityState === "visible") tick();
+    };
+    const onFocus = () => tick();
+    document.addEventListener("visibilitychange", onVis);
+    window.addEventListener("focus", onFocus);
+    window.addEventListener("pageshow", onFocus);
+
     return () => {
-      if (ref.current) clearInterval(ref.current);
+      window.clearInterval(id);
+      document.removeEventListener("visibilitychange", onVis);
+      window.removeEventListener("focus", onFocus);
+      window.removeEventListener("pageshow", onFocus);
     };
   }, [running]);
 
+  /** Koniec przerwy → sygnał + auto-zapis pod serią. */
   useEffect(() => {
     if (!running || firedRef.current || sec < targetSec) return;
     firedRef.current = true;
     setDone(true);
-    if (settings.soundOn) playSound(settings.sound, settings.volume);
-    if (settings.vibrate) vibrate();
-    if (settings.notify) notifyRestOver();
-  }, [sec, running, settings, targetSec]);
+    setRunning(false);
+    const s = loadRest();
+    if (s.soundOn) playSound(s.sound, s.volume);
+    if (s.vibrate) vibrate();
+    if (s.notify) notifyRestOver();
+    // zapisujemy docelowy czas przerwy (ustawiony), nie „overtime”
+    onSaveRef.current?.(targetSec);
+  }, [sec, running, targetSec]);
 
   const remaining = Math.max(0, targetSec - sec);
   const pct = Math.min(100, (sec / Math.max(1, targetSec)) * 100);
@@ -63,6 +101,7 @@ export function RestTimer({
     setSec(0);
     setDone(false);
     firedRef.current = false;
+    startAtRef.current = null;
   };
 
   const start = () => {
@@ -70,24 +109,45 @@ export function RestTimer({
     firedRef.current = false;
     setDone(false);
     setSec(0);
+    startAtRef.current = Date.now();
     setRunning(true);
   };
 
+  // Auto-start po serii — tylko gdy przerwa NIE jest już zapisana przy tej serii
   useEffect(() => {
     if (!autoSignal) return;
+    if (saved) return;
     if (!loadRestEnabled()) return;
     if (!loadRest().autoStart) return;
-    setSettings(loadRest());
-    firedRef.current = false;
-    setDone(false);
-    setSec(0);
-    setRunning(true);
+    start();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoSignal]);
+
+  // Zapisana przerwa przy serii — pokaż chip, bez odliczania
+  if (saved && !running && !done) {
+    return (
+      <span className="inline-flex items-center gap-1 rounded-lg border border-primary/40 bg-primary/10 px-2 py-1 text-[11px] font-medium text-primary">
+        <Timer className="h-3.5 w-3.5" />
+        {formatRest(typeof presetSec === "number" && presetSec > 0 ? presetSec : targetSec)}
+        {onClearSaved ? (
+          <button
+            type="button"
+            onClick={onClearSaved}
+            aria-label="Usuń zapis przerwy"
+            title="Usuń zapis — pokaże się timer do ponownego odliczenia"
+            className="rounded-md p-0.5 text-primary/80 hover:bg-primary/20 hover:text-primary"
+          >
+            <X className="h-3 w-3" />
+          </button>
+        ) : null}
+      </span>
+    );
+  }
 
   if (!running && !done) {
     return (
       <button
+        type="button"
         onClick={start}
         title={`Start przerwy (${formatRest(targetSec)})`}
         className={`inline-flex items-center gap-1 rounded-lg border border-border px-2 py-1 text-[11px] font-medium text-muted-foreground transition-colors hover:border-primary hover:text-primary ${
@@ -107,18 +167,19 @@ export function RestTimer({
       }`}
     >
       <span
-        className="absolute inset-y-0 left-0 bg-primary/20 transition-[width] duration-1000"
+        className="absolute inset-y-0 left-0 bg-primary/20 transition-[width] duration-200"
         style={{ width: `${pct}%` }}
         aria-hidden
       />
       <Timer className="relative h-3.5 w-3.5 text-primary" />
       <span className="relative font-semibold tabular-nums text-foreground">
-        {done ? `+${formatRest(sec - targetSec)}` : formatRest(remaining)}
+        {done ? `+${formatRest(Math.max(0, sec - targetSec))}` : formatRest(remaining)}
       </span>
       {done ? (
         <span className="relative font-semibold uppercase text-primary">czas na serię</span>
       ) : null}
       <button
+        type="button"
         onClick={reset}
         aria-label="Reset przerwy"
         className="relative rounded-md p-0.5 text-muted-foreground hover:text-foreground"
@@ -126,6 +187,7 @@ export function RestTimer({
         <RotateCcw className="h-3.5 w-3.5" />
       </button>
       <button
+        type="button"
         onClick={start}
         aria-label="Zacznij przerwę od nowa"
         className="relative rounded-md p-0.5 text-muted-foreground hover:text-foreground"
@@ -134,8 +196,9 @@ export function RestTimer({
       </button>
       {onSave ? (
         <button
+          type="button"
           onClick={() => {
-            onSave(sec);
+            onSave(sec > 0 ? sec : targetSec);
             reset();
           }}
           className="relative rounded-md px-1 py-0.5 font-medium text-primary hover:bg-background"
