@@ -214,36 +214,6 @@ export function workingSets(sets: SetEntry[]): SetEntry[] {
   return working.length > 0 ? working : [];
 }
 
-/** Serie już realnie zapisane (powtórzenia+ciężar albo czas). Prefill 0×0 się nie liczy. */
-export function filledWorkingSets(sets: SetEntry[]): SetEntry[] {
-  return workingSets(sets).filter(
-    (s) => ((s.reps || 0) > 0 && (s.weight || 0) > 0) || (s.timeSec || 0) > 0,
-  );
-}
-
-/** Objętość tylko z już zapisanych serii; opcjonalnie pierwsze `limit` z poprzedniego razu. */
-export function filledVolume(sets: SetEntry[], name?: string, limit?: number): number {
-  let list = filledWorkingSets(sets);
-  if (limit != null) list = list.slice(0, Math.max(0, limit));
-  const base = list.reduce((sum, s) => {
-    if ((s.timeSec || 0) > 0) return sum + (s.weight || 0) * ((s.timeSec || 0) / 30);
-    return sum + (s.reps || 0) * (s.weight || 0);
-  }, 0);
-  return base * unilateralFactor(name);
-}
-
-export function filledTopWeight(sets: SetEntry[], limit?: number): number {
-  let list = filledWorkingSets(sets);
-  if (limit != null) list = list.slice(0, Math.max(0, limit));
-  return list.reduce((m, s) => Math.max(m, s.weight || 0), 0);
-}
-
-export function filledTotalReps(sets: SetEntry[], limit?: number): number {
-  let list = filledWorkingSets(sets);
-  if (limit != null) list = list.slice(0, Math.max(0, limit));
-  return list.reduce((m, s) => m + (s.reps || 0), 0);
-}
-
 /** Ćwiczenia jednostronne – powtórzenia wpisywane na jedną stronę, więc objętość ×2. */
 export function unilateralFactor(name?: string): number {
   const n = (name ?? "").toLowerCase();
@@ -283,18 +253,6 @@ export function brzycki(reps: number, weight: number): number {
 /** Najlepszy estymowany 1RM w ćwiczeniu (średnia Epley/Brzycki z najlepszej serii). */
 export function best1RM(sets: SetEntry[]): number {
   return workingSets(sets).reduce((m, s) => {
-    const e = epley(s.reps, s.weight);
-    const b = brzycki(s.reps, s.weight);
-    const val = b > 0 ? (e + b) / 2 : e;
-    return Math.max(m, val);
-  }, 0);
-}
-
-/** 1RM tylko z już zapisanych serii (opcjonalnie pierwsze `limit`). */
-export function filledBest1RM(sets: SetEntry[], limit?: number): number {
-  let list = filledWorkingSets(sets);
-  if (limit != null) list = list.slice(0, Math.max(0, limit));
-  return list.reduce((m, s) => {
     const e = epley(s.reps, s.weight);
     const b = brzycki(s.reps, s.weight);
     const val = b > 0 ? (e + b) / 2 : e;
@@ -388,26 +346,11 @@ export function computeProgress(
 ): Progress | null {
   const prev = previousExercise(sessions, date, exercise.name);
   if (!prev) return null;
-
-  const done = filledWorkingSets(exercise.sets);
-  if (done.length === 0) return null;
-
-  // Porównuj tylko tyle serii, ile już dziś zapisano – progres rośnie stopniowo
-  const n = done.length;
-  const nowVol = filledVolume(exercise.sets, exercise.name);
-  const baseVol = filledVolume(prev.exercise.sets, exercise.name, n);
-  const nowTop = filledTopWeight(exercise.sets);
-  const baseTop = filledTopWeight(prev.exercise.sets, n);
-  const nowReps = filledTotalReps(exercise.sets);
-  const baseReps = filledTotalReps(prev.exercise.sets, n);
-  const nowE1 = filledBest1RM(exercise.sets);
-  const baseE1 = filledBest1RM(prev.exercise.sets, n);
-
   return {
-    volumePct: pct(nowVol, baseVol),
-    weightPct: pct(nowTop, baseTop),
-    repsPct: pct(nowReps, baseReps),
-    e1rmPct: pct(nowE1, baseE1),
+    volumePct: pct(volume(exercise.sets, exercise.name), volume(prev.exercise.sets, exercise.name)),
+    weightPct: pct(topWeight(exercise.sets), topWeight(prev.exercise.sets)),
+    repsPct: pct(totalReps(exercise.sets), totalReps(prev.exercise.sets)),
+    e1rmPct: pct(best1RM(exercise.sets), best1RM(prev.exercise.sets)),
     prevDate: prev.session.date,
   };
 }
@@ -855,8 +798,7 @@ export function nextSessionSuggestions(
     // Brak dzisiejszych serii – pokaż sam plan
     out.push({ tone: planTone, text: planText });
 
-    // Dodatkowe wskazówki tylko gdy nie ma jeszcze dzisiejszych danych
-
+    // Bez dodatkowych „tipów motywacyjnych” zanim ktoś wpisze serie
     if (lastCount < 3 && prof.kind !== "brzuch") {
       out.push({
         tone: "info",
@@ -928,48 +870,27 @@ export function daySummary(sessions: Session[], date: string, plan?: WeekPlan): 
   const session = sessions.find((s) => s.date === date);
   const exercises = session?.exercises ?? [];
   let vol = 0;
-  let baseVol = 0;
   let prCount = 0;
   let improved = 0;
   let sets = 0;
-  let matchedPrev = false;
-
   for (const ex of exercises) {
-    const done = filledWorkingSets(ex.sets);
-    if (done.length === 0) continue;
-
-    const nowV = filledVolume(ex.sets, ex.name);
-    vol += nowV;
-    sets += done.length;
-
+    vol += volume(ex.sets, ex.name);
+    sets += workingSets(ex.sets).length;
     const prev = previousExercise(sessions, date, ex.name);
-    if (prev) {
-      matchedPrev = true;
-      const prevV = filledVolume(prev.exercise.sets, ex.name, done.length);
-      baseVol += prevV;
-      if (nowV > prevV) improved++;
-    }
-
+    if (prev && volume(ex.sets, ex.name) > volume(prev.exercise.sets, ex.name)) improved++;
     const flags = prFlags(sessions, date, ex);
     if (flags.any) prCount++;
   }
-
   const noCompare = Boolean(session?.rest || session?.deload);
   const prevSession = noCompare ? null : previousSameTypeSession(sessions, date, p);
-
-  // Progres dnia: tylko zapisane serie vs te same pozycje z ostatniego podobnego dnia
-  const pct =
-    noCompare || !matchedPrev || baseVol <= 0
-      ? null
-      : ((vol - baseVol) / baseVol) * 100;
-
+  const prevVol = prevSession ? sessionVolume(prevSession) : 0;
   return {
     volume: vol,
-    prevVolume: baseVol,
-    pct,
+    prevVolume: prevVol,
+    pct: prevVol > 0 ? ((vol - prevVol) / prevVol) * 100 : null,
     prCount,
     improved,
-    exercises: exercises.filter((ex) => filledWorkingSets(ex.sets).length > 0).length,
+    exercises: exercises.length,
     sets,
     prevDate: prevSession?.date ?? null,
     planName: planForDate(date, p),
