@@ -491,7 +491,7 @@ export function ExerciseCard({
       </div>
 
       <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-border pt-3">
-        {previousSession && progress && (volume(exercise.sets, exercise.name) > 0 || totalReps(exercise.sets) > 0) ? (
+        {progress ? (
           <>
             <ProgressPill label="objętość" value={progress.volumePct} />
             <ProgressPill label="ciężar" value={progress.weightPct} />
