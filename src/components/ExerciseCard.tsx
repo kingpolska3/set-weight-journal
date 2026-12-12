@@ -491,7 +491,7 @@ export function ExerciseCard({
       </div>
 
       <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-border pt-3">
-        {progress ? (
+        {previousSession && progress && (volume(exercise.sets, exercise.name) > 0 || totalReps(exercise.sets) > 0) ? (
           <>
             <ProgressPill label="objętość" value={progress.volumePct} />
             <ProgressPill label="ciężar" value={progress.weightPct} />
@@ -499,6 +499,10 @@ export function ExerciseCard({
             <ProgressPill label="1RM" value={progress.e1rmPct} />
             <span className="text-[11px] text-muted-foreground">vs {progress.prevDate}</span>
           </>
+        ) : previousSession ? (
+          <span className="text-[11px] text-muted-foreground">
+            Wpisz serie, żeby zobaczyć progres względem {shortDatePL(previousSession.date)}
+          </span>
         ) : (
           <span className="text-[11px] text-muted-foreground">
             Pierwszy zapis tego ćwiczenia – progres pojawi się następnym razem
@@ -510,10 +514,11 @@ export function ExerciseCard({
         <span>Objętość: {volume(exercise.sets, exercise.name).toFixed(1)} kg</span>
         <span>Max: {topWeight(exercise.sets)} kg</span>
         <span>Powtórzenia: {totalReps(exercise.sets)}</span>
-        <span className="text-foreground">
-          Estym. 1RM: <strong>{e1rm.toFixed(1)} kg</strong>{" "}
+        <span>
+          Estym. 1RM: {e1rm.toFixed(1)} kg
           {prevE1rm > 0 ? (
-            <span className={e1rm >= prevE1rm ? "text-success" : "text-danger"}>
+            <span className={e1rm >= prevE1rm ? " text-success" : " text-danger"}>
+              {" "}
               ({e1rm >= prevE1rm ? "+" : ""}
               {(e1rm - prevE1rm).toFixed(1)} kg)
             </span>
