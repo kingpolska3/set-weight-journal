@@ -339,11 +339,25 @@ export function computeProgress(
 ): Progress | null {
   const prev = previousExercise(sessions, date, exercise.name);
   if (!prev) return null;
+  // Prefill / puste pola (0×0) nie porównujemy – inaczej wychodzi mylące −100%
+  const nowVol = volume(exercise.sets, exercise.name);
+  const nowTop = topWeight(exercise.sets);
+  const nowReps = totalReps(exercise.sets);
+  const nowE1 = best1RM(exercise.sets);
+  const hasWork =
+    nowVol > 0 ||
+    nowTop > 0 ||
+    nowReps > 0 ||
+    nowE1 > 0 ||
+    workingSets(exercise.sets).some(
+      (s) => ((s.reps || 0) > 0 && (s.weight || 0) > 0) || (s.timeSec || 0) > 0,
+    );
+  if (!hasWork) return null;
   return {
-    volumePct: pct(volume(exercise.sets, exercise.name), volume(prev.exercise.sets, exercise.name)),
-    weightPct: pct(topWeight(exercise.sets), topWeight(prev.exercise.sets)),
-    repsPct: pct(totalReps(exercise.sets), totalReps(prev.exercise.sets)),
-    e1rmPct: pct(best1RM(exercise.sets), best1RM(prev.exercise.sets)),
+    volumePct: pct(nowVol, volume(prev.exercise.sets, exercise.name)),
+    weightPct: pct(nowTop, topWeight(prev.exercise.sets)),
+    repsPct: pct(nowReps, totalReps(prev.exercise.sets)),
+    e1rmPct: pct(nowE1, best1RM(prev.exercise.sets)),
     prevDate: prev.session.date,
   };
 }
