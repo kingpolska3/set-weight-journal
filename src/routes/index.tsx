@@ -1232,12 +1232,14 @@ function Stat({
   return (
     <div className="rounded-xl border border-border bg-card px-3 py-2">
       <p className="text-[11px] uppercase tracking-wide text-muted-foreground">{label}</p>
-      <p className={`mt-0.5 text-lg font-bold tabular-nums ${tone || "text-foreground"}`}>
-        {value}
+      <p className={`mt-0.5 flex flex-wrap items-baseline gap-x-1.5 text-lg font-bold tabular-nums ${tone || "text-foreground"}`}>
+        <span>{value}</span>
+        {sub ? (
+          <span className={`text-[11px] font-semibold leading-none ${subTone || "text-muted-foreground"}`}>
+            {sub}
+          </span>
+        ) : null}
       </p>
-      {sub ? (
-        <p className={`text-[10px] leading-tight ${subTone || "text-muted-foreground"}`}>{sub}</p>
-      ) : null}
     </div>
   );
 }
