@@ -44,7 +44,14 @@ export type Session = {
 export type Template = {
   id: string;
   name: string;
-  exercises: { name: string; sets: SetEntry[] }[];
+  exercises: {
+    name: string;
+    sets: SetEntry[];
+    /** Pola z planu trenera – widoczne po starcie szablonu w Treningu. */
+    coachRange?: string;
+    coachRest?: string;
+    coachNote?: string;
+  }[];
 };
 
 const KEY = "trening-dziennik-v1";
@@ -339,7 +346,7 @@ export function computeProgress(
 ): Progress | null {
   const prev = previousExercise(sessions, date, exercise.name);
   if (!prev) return null;
-  // Prefill / puste pola (0×0) nie porównujemy – inaczej wychodzi mylące −100%
+  // Prefill / puste pola (0×0) – bez porównania, żeby nie pokazywać mylącego −100%
   const nowVol = volume(exercise.sets, exercise.name);
   const nowTop = topWeight(exercise.sets);
   const nowReps = totalReps(exercise.sets);
@@ -449,31 +456,154 @@ const has = (n: string, ...words: string[]) => words.some((w) => n.includes(w));
 
 export function exerciseProfile(name: string): ExerciseProfile {
   const n = name.toLowerCase();
-  const unilateral = has(n, "jednorącz", "jednonóż");
+  const unilateral = has(n, "jednorącz", "jednonóż", "single-arm", "single arm", "1-arm");
 
   // Smith – jak sztanga
   if (has(n, "smith")) {
-    if (has(n, "przysiad", "hack", "wypychanie"))
+    if (has(n, "przysiad", "hack", "wypychanie", "hip thrust", "wyprost bioder"))
       return { kind: "przysiad/martwy ciąg", repRange: [6, 10], step: 5, unilateral };
-    if (has(n, "wyciskanie", "ława", "ławka", "military", "ohp", "decline", "skośn", "płask"))
+    if (has(n, "wyciskanie", "ława", "ławka", "military", "ohp", "decline", "skośn", "płask", "press"))
       return { kind: "wyciskanie", repRange: [6, 10], step: 2.5, unilateral };
   }
 
-  if (has(n, "brzuch", "spięcia", "plank", "deska", "allahy", "nogi w zwisie", "russian"))
+  // Brzuch / core
+  if (
+    has(
+      n,
+      "brzuch",
+      "spięcia",
+      "plank",
+      "deska",
+      "allahy",
+      "nogi w zwisie",
+      "russian",
+      "crunch",
+      "sit-up",
+      "sit up",
+      "mountain climber",
+      "ab wheel",
+      "roller",
+      "vacuum",
+    )
+  )
     return { kind: "brzuch", repRange: [12, 20], step: 2.5, unilateral };
 
-  // Wyciąg / brama / butterfly – zanim złapie ogólne "ściąganie"
-  if (has(n, "wyciąg", "brama", "bram", "butterfly", "pec deck", "peck", "maszyn"))
+  // Łydki
+  if (has(n, "łydk", "lydk", "calf", "wspięcia na palce", "wspiecia na palce"))
+    return { kind: "izolacja", repRange: [12, 20], step: 5, unilateral };
+
+  // Barki – izolacje wyżej powtórzeń; military/OHP łapie wyciskanie niżej
+  if (
+    has(n, "wznosy", "side raise", "lateral raise", "front raise", "face pull", "odwodzenie", "rotacja zewnętrzna", "rotacja wewnętrzna") &&
+    !has(n, "wyciskanie", "military", "ohp")
+  )
+    return { kind: "izolacja", repRange: [12, 15], step: 1, unilateral };
+
+  // Biceps / triceps izolacje
+  if (
+    has(
+      n,
+      "uginanie przedramion",
+      "uginanie ramion",
+      "biceps",
+      "młotkowe",
+      "hammer curl",
+      "curl",
+      "prostowanie ramion",
+      "triceps",
+      "kickback",
+      "pushdown",
+      "francuskie",
+      "skull",
+    ) &&
+    !has(n, "wyciskanie", "podciąganie", "wiosłowanie")
+  )
+    return { kind: "izolacja", repRange: [10, 15], step: 1, unilateral };
+
+  // Rozpiętki / fly – izolacja klatki
+  if (has(n, "rozpiętk", "rozpietk", "fly", "flies", "pec deck", "butterfly", "crossover"))
+    return { kind: "izolacja", repRange: [10, 15], step: 2.5, unilateral };
+
+  // Ciężkie ruchy nóg / tył
+  if (
+    has(
+      n,
+      "przysiad",
+      "martwy",
+      "hack",
+      "wykrok",
+      "suwnic",
+      "wypychanie",
+      "leg press",
+      "hip thrust",
+      "wyprost bioder",
+      "rumuński",
+      "good morning",
+      "split squat",
+      "bułgarsk",
+      "bulgarsk",
+    )
+  )
+    return { kind: "przysiad/martwy ciąg", repRange: [6, 10], step: 5, unilateral };
+
+  // Maszyny nóg izolowane
+  if (has(n, "prostowanie nóg", "uginanie nóg", "leg extension", "leg curl", "adductor", "abductor", "przywodz", "odwodz"))
     return { kind: "maszyna/wyciąg", repRange: [10, 15], step: 2.5, unilateral };
 
-  if (has(n, "przysiad", "martwy", "hack", "wykrok", "suwnic", "prostowanie nóg", "uginanie nóg", "wypychanie"))
-    return { kind: "przysiad/martwy ciąg", repRange: [6, 10], step: 5, unilateral };
-  if (has(n, "wyciskanie", "ława", "ławka", "military", "ohp", "pompki"))
+  // Wyciskania
+  if (
+    has(
+      n,
+      "wyciskanie",
+      "bench press",
+      "ława",
+      "ławka",
+      "military",
+      "ohp",
+      "overhead press",
+      "pompki",
+      "push-up",
+      "push up",
+      "dip",
+      "dipy",
+      "floor press",
+    )
+  )
     return { kind: "wyciskanie", repRange: [6, 10], step: 2.5, unilateral };
-  if (has(n, "wiosłowanie", "podciąganie", "ściąganie", "przyciąganie"))
+
+  // Plecy – ciągi
+  if (
+    has(
+      n,
+      "wiosłowanie",
+      "podciąganie",
+      "ściąganie",
+      "przyciąganie",
+      "pulldown",
+      "pull-up",
+      "pull up",
+      "chin-up",
+      "chin up",
+      "row",
+      "penlay",
+      "seal row",
+      "pullover",
+    )
+  )
     return { kind: "wiosłowanie/podciąganie", repRange: [8, 12], step: 2.5, unilateral };
 
+  // Wyciąg / maszyna ogólnie (po konkretnych regułach)
+  if (has(n, "wyciąg", "brama", "bram", "cable", "maszyn", "machine"))
+    return { kind: "maszyna/wyciąg", repRange: [10, 15], step: 2.5, unilateral };
+
   return { kind: "izolacja", repRange: [10, 15], step: 2.5, unilateral };
+}
+
+/** Czy tekst zakresu wygląda na automatyczny (nie ręczny z planu). */
+export function isAutoRepRange(raw?: string): boolean {
+  if (!raw?.trim()) return true;
+  const t = raw.trim().replace(/-/g, "–").replace(/\s/g, "");
+  return ["6–10", "8–12", "10–15", "12–15", "12–20"].includes(t);
 }
 
 /**
@@ -540,25 +670,25 @@ export function nextSessionSuggestions(
     plannedReps = lo;
     plannedSets = lastCount;
     planTone = "up";
-    planText = `Plan: ${plannedSets}×${plannedReps}@${plannedWeight} kg${perSide} (górny zakres ${lo}–${hi} był domknięty – czas na +ciężar).`;
+    planText = `Dziś postaraj się zrobić: ${plannedSets}×${plannedReps}@${plannedWeight} kg${perSide} (ostatnio górne powtórzenia – czas na +ciężar).`;
   } else if (lastMinReps < lo) {
     plannedWeight = roundToGymEquipment(Math.max(0, lastTop - step), eqType);
     plannedReps = lo;
     plannedSets = Math.max(lastCount, 3);
     planTone = "warn";
-    planText = `Plan: ${plannedSets}×${plannedReps}–${hi}@${plannedWeight} kg${perSide} (ostatnio ${lastMinReps} powt. poniżej zakresu ${lo}–${hi}).`;
+    planText = `Dziś postaraj się zrobić: ${plannedSets}×${plannedReps}–${hi}@${plannedWeight} kg${perSide} (ostatnio ${lastMinReps} powt. poniżej celu).`;
   } else if (lastMaxReps >= hi && lastMinReps < hi) {
     plannedWeight = lastTop;
     plannedReps = hi;
     plannedSets = lastCount;
     planTone = "info";
-    planText = `Plan: wyrównaj do ${plannedSets}×${hi}@${plannedWeight} kg${perSide}, potem +${step} kg.`;
+    planText = `Dziś postaraj się zrobić: wyrównaj do ${plannedSets}×${hi}@${plannedWeight} kg${perSide}, potem +${step} kg.`;
   } else {
     plannedWeight = lastTop;
     plannedReps = Math.min(lastMinReps + 1, hi);
     plannedSets = lastCount;
     planTone = "info";
-    planText = `Plan: ${plannedSets}×${plannedReps}@${plannedWeight} kg${perSide} (zakres ${lo}–${hi}).`;
+    planText = `Dziś postaraj się zrobić: ${plannedSets}×${plannedReps}@${plannedWeight} kg${perSide}.`;
   }
 
   // ——— FEEDBACK NA ŻYWO, GDY SĄ JUŻ SERIE DZIŚ ———
@@ -567,37 +697,102 @@ export function nextSessionSuggestions(
     const weightSame = Math.abs(todayTop - lastTop) < 0.05;
     const weightDown = todayTop < lastTop - 0.05;
     const bigJump = todayTop >= lastTop * 1.4 && lastTop > 0;
+    const lastVol = lastSets.reduce(
+      (a, s) => a + (s.reps || 0) * (s.weight || 0),
+      0,
+    );
+    const todayVol = todayFilled.reduce(
+      (a, s) => a + (s.reps || 0) * (s.weight || 0),
+      0,
+    );
+    const allSetsDone = todayCount >= plannedSets && todayCount >= lastCount;
+    const repsUp = todayMinReps > lastMinReps;
+    const repsSame = todayMinReps === lastMinReps;
+    const repsDown = todayMinReps < lastMinReps;
 
-    if (bigJump) {
+    // Gdy wszystkie (lub więcej) serie jak ostatnio są już wpisane → podsumowanie vs ostatni raz
+    if (allSetsDone) {
+      if (weightUp && todayMinReps >= lastMinReps) {
+        out.push({
+          tone: "up",
+          text: `Serie wykonane lepiej niż ostatnio (ciężar ${lastTop} → ${todayTop} kg) – tak trzymaj!`,
+        });
+      } else if (weightUp && todayMinReps < lastMinReps) {
+        out.push({
+          tone: "info",
+          text: `Wyższy ciężar niż ostatnio (${todayTop} kg), ale mniej powtórzeń w najsłabszej serii (${todayMinReps} vs ${lastMinReps}). Na kolejny raz spróbuj utrzymać powtórzenia.`,
+        });
+      } else if (weightSame && repsUp) {
+        out.push({
+          tone: "up",
+          text: `Te same obciążenie, więcej powtórzeń niż ostatnio (${lastMinReps} → ${todayMinReps}) – solidny progres, tak trzymaj!`,
+        });
+      } else if (weightSame && todayMinReps >= hi) {
+        const nextW = roundToGymEquipment(todayTop + step, eqType);
+        out.push({
+          tone: "up",
+          text: `Serie domknięte na górze powtórzeń przy ${todayTop} kg – tak trzymaj! Następnym razem: ${todayCount}×${lo}@${nextW} kg${perSide}.`,
+        });
+      } else if (weightSame && repsSame && todayVol >= lastVol * 0.98) {
+        out.push({
+          tone: "up",
+          text: `Serie na podobnym poziomie co ostatnio – równo i czysto. Tak trzymaj!`,
+        });
+      } else if (weightDown && todayMinReps > lastMinReps) {
+        out.push({
+          tone: "info",
+          text: `Lżejszy ciężar, ale więcej powtórzeń. Jeśli to nie świadomy deload – następnym razem wróć bliżej ${lastTop} kg.`,
+        });
+      } else if (weightDown) {
+        out.push({
+          tone: "warn",
+          text: `Dziś słabiej niż ostatnio (${todayTop} kg vs ${lastTop} kg). Okej, jeśli to regeneracja – w przeciwnym razie celuj z powrotem w ${lastTop} kg.`,
+        });
+      } else if (repsDown && weightSame) {
+        out.push({
+          tone: "warn",
+          text: `Mniej powtórzeń niż ostatnio przy tym samym ciężarze (${todayMinReps} vs ${lastMinReps}). Następnym razem spróbuj wrócić do ${lastMinReps}+.`,
+        });
+      } else if (todayVol > lastVol * 1.05) {
+        out.push({
+          tone: "up",
+          text: `Większa objętość niż ostatnio – serie wykonane lepiej, tak trzymaj!`,
+        });
+      } else if (todayVol < lastVol * 0.9) {
+        out.push({
+          tone: "warn",
+          text: `Mniejsza objętość niż ostatnio. Jeśli forma spadła – zejdź lekko z ciężarem i domknij powtórzenia.`,
+        });
+      } else {
+        out.push({
+          tone: "info",
+          text: `Serie zapisane. Porównanie z ostatnim razem: ${lastTop} kg / min. ${lastMinReps} powt. → dziś ${todayTop} kg / min. ${todayMinReps} powt.`,
+        });
+      }
+    } else if (bigJump) {
       out.push({
         tone: "up",
-        text: `Duży skok ciężaru (${lastTop} → ${todayTop} kg). Trzymaj technikę; jeśli wszystkie serie ≥${lo} powt., zostaw ten ciężar na kolejny raz.`,
+        text: `Duży skok ciężaru (${lastTop} → ${todayTop} kg). Trzymaj technikę; domknij pozostałe serie.`,
       });
     } else if (weightUp && todayMinReps >= lo) {
       out.push({
         tone: "up",
-        text: `Lepszy ciężar niż ostatnio (${lastTop} → ${todayTop} kg) przy min. ${todayMinReps} powt. Dobry progres – domknij pozostałe serie w zakresie ${lo}–${hi}.`,
+        text: `Lepszy ciężar niż ostatnio (${lastTop} → ${todayTop} kg) przy min. ${todayMinReps} powt. – tak trzymaj, dokończ serie!`,
       });
     } else if (weightUp && todayMinReps < lo) {
       out.push({
         tone: "warn",
-        text: `Ciężar wyższy (${todayTop} kg), ale najsłabsza seria ma tylko ${todayMinReps} powt. Lepiej ${roundToGymEquipment(todayTop - step, eqType)} kg i pełny zakres ${lo}–${hi}.`,
-      });
-    } else if (weightSame && todayMinReps >= hi) {
-      const nextW = roundToGymEquipment(todayTop + step, eqType);
-      out.push({
-        tone: "up",
-        text: `Zakres domknięty na ${todayTop} kg. Na kolejny raz: ${todayCount}×${lo}@${nextW} kg${perSide}.`,
+        text: `Ciężar wyższy (${todayTop} kg), ale mało powtórzeń w serii (${todayMinReps}). Rozważ ${roundToGymEquipment(todayTop - step, eqType)} kg i więcej powtórzeń.`,
       });
     } else if (weightSame && todayMinReps >= plannedReps) {
       out.push({
         tone: "up",
-        text: `Idziesz zgodnie z planem (lub lepiej). Cel do końca: wszystkie serie ≥${Math.min(todayMinReps + (todayMinReps < hi ? 1 : 0), hi)}@${todayTop} kg.`,
+        text: `Idziesz dobrze względem ostatniego razu. Dokończ pozostałe serie na ≥${plannedReps}@${todayTop} kg.`,
       });
     } else if (weightSame) {
       out.push({
         tone: "info",
-        text: `Na ${todayTop} kg celuj w ${plannedReps}+ powt. we wszystkich seriach (zakres ${lo}–${hi}).`,
+        text: `Dziś postaraj się zrobić: pozostałe serie ≥${plannedReps} powt. @ ${todayTop} kg.`,
       });
     } else if (weightDown) {
       out.push({
@@ -607,18 +802,17 @@ export function nextSessionSuggestions(
     }
 
     // Mało serii dziś
-    if (todayCount < 3 && prof.kind !== "brzuch") {
+    if (todayCount < 3 && prof.kind !== "brzuch" && !allSetsDone) {
       out.push({
         tone: "info",
-        text: `Masz ${todayCount} ${todayCount === 1 ? "serię" : "serie"} – dla ${prof.kind} lepiej 3–4 serie robocze.`,
+        text: `Masz ${todayCount} ${todayCount === 1 ? "serię" : "serie"} – lepiej 3–4 serie robocze.`,
       });
     }
   } else {
     // Brak dzisiejszych serii – pokaż sam plan
     out.push({ tone: planTone, text: planText });
 
-    // Bez tipu o "dwóch identycznych wynikach", dopóki dziś nic nie zapisano
-    // (same prefill z ostatniego treningu nie liczy się jako wynik dnia).
+    // Dodatkowe wskazówki tylko gdy nie ma jeszcze dzisiejszych danych
 
     if (lastCount < 3 && prof.kind !== "brzuch") {
       out.push({
