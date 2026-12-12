@@ -588,16 +588,16 @@ function Index() {
                     ? session.rest
                       ? "dzień wolny"
                       : "deload"
-                    : summary.prevDate
-                      ? `${summary.volume - summary.prevVolume >= 0 ? "+" : "−"}${Math.abs(
-                          Math.round(summary.volume - summary.prevVolume),
+                    : summary.pct != null && summary.compareVolume > 0
+                      ? `${summary.compareVolume - summary.prevVolume >= 0 ? "+" : "−"}${Math.abs(
+                          Math.round(summary.compareVolume - summary.prevVolume),
                         ).toLocaleString("pl-PL")} kg`
                       : undefined
                 }
                 subTone={
-                  noProgress || !summary.prevDate
+                  noProgress || summary.pct == null
                     ? ""
-                    : summary.volume - summary.prevVolume >= 0
+                    : summary.compareVolume - summary.prevVolume >= 0
                       ? "text-success"
                       : "text-danger"
                 }
