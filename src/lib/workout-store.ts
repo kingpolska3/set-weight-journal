@@ -209,6 +209,15 @@ export function saveTemplates(list: Template[]) {
 }
 
 /** Serie robocze (bez rozgrzewkowych) – podstawa wszystkich statystyk. */
+/** Serie robocze z realnie wpisanymi powtórzeniami i ciężarem (lub czasem). */
+export function filledWorkingSets(sets: SetEntry[]): SetEntry[] {
+  return workingSets(sets).filter(
+    (s) =>
+      ((s.reps || 0) > 0 && (s.weight || 0) > 0) ||
+      (typeof s.timeSec === "number" && s.timeSec > 0),
+  );
+}
+
 export function workingSets(sets: SetEntry[]): SetEntry[] {
   const working = sets.filter((s) => !s.warmup);
   return working.length > 0 ? working : [];
@@ -339,6 +348,10 @@ function pct(now: number, before: number) {
   return before === 0 ? (now > 0 ? 100 : 0) : ((now - before) / before) * 100;
 }
 
+/**
+ * Progres vs ostatni raz – tylko z już zapisanych serii.
+ * 0 serii → null; 1 seria → vs 1. seria ostatnio; 2 → vs dwie pierwsze itd.
+ */
 export function computeProgress(
   sessions: Session[],
   date: string,
@@ -346,11 +359,23 @@ export function computeProgress(
 ): Progress | null {
   const prev = previousExercise(sessions, date, exercise.name);
   if (!prev) return null;
+
+  const todayFilled = filledWorkingSets(exercise.sets);
+  if (todayFilled.length === 0) return null;
+
+  const prevWork = workingSets(prev.exercise.sets);
+  if (prevWork.length === 0) return null;
+
+  const n = Math.min(todayFilled.length, prevWork.length);
+  const todaySlice = todayFilled.slice(0, n);
+  const prevSlice = prevWork.slice(0, n);
+  const name = exercise.name;
+
   return {
-    volumePct: pct(volume(exercise.sets, exercise.name), volume(prev.exercise.sets, exercise.name)),
-    weightPct: pct(topWeight(exercise.sets), topWeight(prev.exercise.sets)),
-    repsPct: pct(totalReps(exercise.sets), totalReps(prev.exercise.sets)),
-    e1rmPct: pct(best1RM(exercise.sets), best1RM(prev.exercise.sets)),
+    volumePct: pct(volume(todaySlice, name), volume(prevSlice, name)),
+    weightPct: pct(topWeight(todaySlice), topWeight(prevSlice)),
+    repsPct: pct(totalReps(todaySlice), totalReps(prevSlice)),
+    e1rmPct: pct(best1RM(todaySlice), best1RM(prevSlice)),
     prevDate: prev.session.date,
   };
 }
@@ -828,7 +853,10 @@ export function nextSessionSuggestions(
 
 export type DaySummary = {
   volume: number;
+  /** Baza z ostatniego podobnego treningu (te same pozycje serii co już wpisane dziś). */
   prevVolume: number;
+  /** Suma objętości już wpisanych serii (do porównania z prevVolume). */
+  compareVolume: number;
   pct: number | null;
   prCount: number;
   improved: number;
@@ -865,6 +893,13 @@ export function previousSameTypeSession(
   );
 }
 
+/**
+ * Podsumowanie dnia.
+ * Objętość = pełna suma z dziś.
+ * Progres (pct / prevVolume) = porównanie tylko już wpisanych serii
+ * z odpowiadającymi pozycjami z ostatniego podobnego treningu
+ * (1. seria vs 1., 2 pierwsze vs 2 pierwsze itd.) – rośnie w trakcie treningu.
+ */
 export function daySummary(sessions: Session[], date: string, plan?: WeekPlan): DaySummary {
   const p = plan ?? loadPlan();
   const session = sessions.find((s) => s.date === date);
@@ -873,21 +908,51 @@ export function daySummary(sessions: Session[], date: string, plan?: WeekPlan): 
   let prCount = 0;
   let improved = 0;
   let sets = 0;
+  let progressiveVol = 0;
+  let progressivePrevVol = 0;
+
   for (const ex of exercises) {
     vol += volume(ex.sets, ex.name);
-    sets += workingSets(ex.sets).length;
+    const filled = filledWorkingSets(ex.sets);
+    sets += filled.length;
+
     const prev = previousExercise(sessions, date, ex.name);
-    if (prev && volume(ex.sets, ex.name) > volume(prev.exercise.sets, ex.name)) improved++;
+    if (filled.length === 0) continue;
+
+    if (!prev) {
+      // Ćwiczenie nowe – liczymy do objętości progresywnej, bez bazy
+      progressiveVol += volume(filled, ex.name);
+      continue;
+    }
+
+    const prevWork = workingSets(prev.exercise.sets);
+    const n = Math.min(filled.length, prevWork.length);
+    const todaySlice = filled.slice(0, n);
+    const prevSlice = prevWork.slice(0, n);
+    // Dodatkowe serie ponad ostatni raz – pełna wartość do „dziś”
+    const extra = filled.length > n ? filled.slice(n) : [];
+
+    const todayPart = volume(todaySlice, ex.name) + volume(extra, ex.name);
+    const prevPart = volume(prevSlice, ex.name);
+    progressiveVol += todayPart;
+    progressivePrevVol += prevPart;
+
+    if (todayPart > prevPart) improved++;
     const flags = prFlags(sessions, date, ex);
     if (flags.any) prCount++;
   }
+
   const noCompare = Boolean(session?.rest || session?.deload);
   const prevSession = noCompare ? null : previousSameTypeSession(sessions, date, p);
-  const prevVol = prevSession ? sessionVolume(prevSession) : 0;
+  const canCompare = !noCompare && progressiveVol > 0 && progressivePrevVol > 0;
+
   return {
     volume: vol,
-    prevVolume: prevVol,
-    pct: prevVol > 0 ? ((vol - prevVol) / prevVol) * 100 : null,
+    prevVolume: progressivePrevVol,
+    compareVolume: progressiveVol,
+    pct: canCompare
+      ? ((progressiveVol - progressivePrevVol) / progressivePrevVol) * 100
+      : null,
     prCount,
     improved,
     exercises: exercises.length,
