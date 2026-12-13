@@ -599,7 +599,7 @@ function Index() {
                     ? ""
                     : summary.compareVolume - summary.prevVolume >= 0
                       ? "text-success"
-                      : "text-danger"
+                      : "text-[#D9926F]"
                 }
               />
               <Stat
@@ -614,7 +614,7 @@ function Index() {
                     ? ""
                     : summary.pct >= 0
                       ? "text-success"
-                      : "text-danger"
+                      : "text-[#D9926F]"
                 }
               />
             </div>
@@ -979,26 +979,31 @@ function Index() {
             </h2>
           </button>
           {!summaryCollapsed ? (
-            <ul className="mt-3 space-y-2.5">
-              {insights.map((line, i) => (
-                <li
-                  key={i}
-                  className={`text-sm leading-snug ${
-                    line.tone === "good"
-                      ? "text-success"
-                      : line.tone === "bad"
-                        ? "text-danger"
-                        : "text-foreground"
-                  }`}
-                >
-                  {line.label ? (
-                    <span className="mb-0.5 block text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-                      {line.label}
-                    </span>
-                  ) : null}
-                  {line.text}
-                </li>
-              ))}
+            <ul className="mt-3 space-y-3">
+              {insights.map((line, i) => {
+                const accent =
+                  line.tone === "good"
+                    ? "bg-[#7FB88F]"
+                    : line.tone === "bad"
+                      ? "bg-[#D9926F]"
+                      : "bg-border";
+                return (
+                  <li key={i} className="flex gap-2.5 text-sm leading-snug">
+                    <span
+                      className={`mt-0.5 w-[3px] shrink-0 self-stretch rounded-full ${accent}`}
+                      aria-hidden
+                    />
+                    <div className="min-w-0">
+                      {line.label ? (
+                        <span className="mb-0.5 block text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                          {line.label}
+                        </span>
+                      ) : null}
+                      <p className="text-[#C9CDD4]">{line.text}</p>
+                    </div>
+                  </li>
+                );
+              })}
             </ul>
           ) : null}
         </div>
@@ -1232,10 +1237,14 @@ function Stat({
   return (
     <div className="rounded-xl border border-border bg-card px-3 py-2">
       <p className="text-[11px] uppercase tracking-wide text-muted-foreground">{label}</p>
-      <p className={`mt-0.5 flex flex-wrap items-baseline gap-x-1.5 text-lg font-bold tabular-nums ${tone || "text-foreground"}`}>
-        <span>{value}</span>
+      <p
+        className={`mt-0.5 flex flex-nowrap items-baseline gap-x-2 text-lg font-bold tabular-nums ${tone || "text-foreground"}`}
+      >
+        <span className="min-w-0 truncate">{value}</span>
         {sub ? (
-          <span className={`text-[11px] font-semibold leading-none ${subTone || "text-muted-foreground"}`}>
+          <span
+            className={`shrink-0 text-[11px] font-semibold leading-none ${subTone || "text-muted-foreground"}`}
+          >
             {sub}
           </span>
         ) : null}
