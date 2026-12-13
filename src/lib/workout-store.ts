@@ -926,58 +926,74 @@ export function previousSameTypeSession(
 }
 
 export function daySummary(sessions: Session[], date: string, plan?: WeekPlan): DaySummary {
-  const p = plan ?? loadPlan();
-  const session = sessions.find((s) => s.date === date);
-  const exercises = session?.exercises ?? [];
-  let vol = 0;
-  let baseVol = 0;
-  let prCount = 0;
-  let improved = 0;
-  let sets = 0;
-  let matchedPrev = false;
+  try {
+    const p = plan ?? loadPlan();
+    const session = sessions.find((s) => s.date === date);
+    const exercises = session?.exercises ?? [];
+    let vol = 0;
+    let baseVol = 0;
+    let prCount = 0;
+    let improved = 0;
+    let sets = 0;
+    let matchedPrev = false;
 
-  for (const ex of exercises) {
-    const done = filledWorkingSets(ex.sets);
-    if (done.length === 0) continue;
+    for (const ex of exercises) {
+      const done = filledWorkingSets(ex.sets);
+      if (done.length === 0) continue;
 
-    const nowV = filledVolume(ex.sets, ex.name);
-    vol += nowV;
-    sets += done.length;
+      const nowV = filledVolume(ex.sets, ex.name);
+      vol += nowV;
+      sets += done.length;
 
-    const prev = previousExercise(sessions, date, ex.name);
-    if (prev) {
-      matchedPrev = true;
-      const prevV = filledVolume(prev.exercise.sets, ex.name, done.length);
-      baseVol += prevV;
-      if (nowV > prevV) improved++;
+      const prev = previousExercise(sessions, date, ex.name);
+      if (prev) {
+        matchedPrev = true;
+        const prevV = filledVolume(prev.exercise.sets, ex.name, done.length);
+        baseVol += prevV;
+        if (nowV > prevV) improved++;
+      }
+
+      try {
+        if (prFlags(sessions, date, ex).any) prCount++;
+      } catch {
+        /* ignore PR calc errors */
+      }
     }
 
-    const flags = prFlags(sessions, date, ex);
-    if (flags.any) prCount++;
+    const noCompare = Boolean(session?.rest || session?.deload);
+    const prevSession = noCompare ? null : previousSameTypeSession(sessions, date, p);
+
+    const pct =
+      noCompare || !matchedPrev || baseVol <= 0
+        ? null
+        : ((vol - baseVol) / baseVol) * 100;
+
+    return {
+      volume: vol,
+      prevVolume: baseVol,
+      compareVolume: vol,
+      pct,
+      prCount,
+      improved,
+      exercises: exercises.filter((ex) => filledWorkingSets(ex.sets).length > 0).length,
+      sets,
+      prevDate: prevSession?.date ?? null,
+      planName: planForDate(date, p),
+    };
+  } catch {
+    return {
+      volume: 0,
+      prevVolume: 0,
+      compareVolume: 0,
+      pct: null,
+      prCount: 0,
+      improved: 0,
+      exercises: 0,
+      sets: 0,
+      prevDate: null,
+      planName: "",
+    };
   }
-
-  const noCompare = Boolean(session?.rest || session?.deload);
-  const prevSession = noCompare ? null : previousSameTypeSession(sessions, date, p);
-
-  // Progres dnia: tylko zapisane serie vs te same pozycje z ostatniego podobnego dnia
-  const pct =
-    noCompare || !matchedPrev || baseVol <= 0
-      ? null
-      : ((vol - baseVol) / baseVol) * 100;
-
-  return {
-    volume: vol,
-    prevVolume: baseVol,
-    /** Alias objętości dzisiejszej (dla UI: różnica vs baza). */
-    compareVolume: vol,
-    pct,
-    prCount,
-    improved,
-    exercises: exercises.filter((ex) => filledWorkingSets(ex.sets).length > 0).length,
-    sets,
-    prevDate: prevSession?.date ?? null,
-    planName: planForDate(date, p),
-  };
 }
 
 /** Lista unikalnych nazw ćwiczeń (najczęstsze najpierw). */
@@ -1247,270 +1263,273 @@ export function daySummaryInsights(
   date: string,
   plan?: WeekPlan,
 ): SummaryLine[] {
-  const p = plan ?? loadPlan();
-  const session = sessions.find((s) => s.date === date);
-  const lines: SummaryLine[] = [];
+  try {
+    const p = plan ?? loadPlan();
+    const session = sessions.find((s) => s.date === date);
+    const lines: SummaryLine[] = [];
 
-  if (session?.rest) {
-    return [
-      {
-        label: "Werdykt",
-        text: "Dzień bez treningu – celowa regeneracja, nie wpływa na porównania progresu.",
-        tone: "info",
-      },
-    ];
-  }
-  if (session?.deload) {
-    const vol = sessionVolume(session);
-    return [
-      {
-        label: "Werdykt",
-        text: `Deload: ${Math.round(vol)} kg w ${session.exercises.length} ćwiczeniach – trzymaj duży zapas w seriach, bez gonienia rekordów.`,
-        tone: "info",
-      },
-    ];
-  }
-  if (!session || session.exercises.length === 0) {
-    return [
-      {
-        text: "Brak zapisanych ćwiczeń – dodaj serie, a tu pojawi się podsumowanie.",
-        tone: "info",
-      },
-    ];
-  }
+    if (session?.rest) {
+      return [
+        {
+          label: "Werdykt",
+          text: "Dzień bez treningu – celowa regeneracja, nie wpływa na porównania progresu.",
+          tone: "info",
+        },
+      ];
+    }
+    if (session?.deload) {
+      const vol = sessionVolume(session);
+      return [
+        {
+          label: "Werdykt",
+          text: `Deload: ${Math.round(vol)} kg w ${session.exercises.length} ćwiczeniach – duży zapas w seriach, bez gonienia rekordów.`,
+          tone: "info",
+        },
+      ];
+    }
+    if (!session || session.exercises.length === 0) {
+      return [
+        {
+          text: "Brak zapisanych ćwiczeń – dodaj serie, a tu pojawi się podsumowanie.",
+          tone: "info",
+        },
+      ];
+    }
 
-  const filled = session.exercises.filter((e) => filledWorkingSets(e.sets).length > 0);
-  if (filled.length === 0) {
-    return [
-      {
-        text: "Ćwiczenia są na liście, ale bez zapisanych serii – uzupełnij powtórzenia i ciężary.",
-        tone: "info",
-      },
-    ];
-  }
+    const filled = session.exercises.filter((e) => filledWorkingSets(e.sets).length > 0);
+    if (filled.length === 0) {
+      return [
+        {
+          text: "Ćwiczenia są na liście, ale bez zapisanych serii – uzupełnij powtórzenia i ciężary.",
+          tone: "info",
+        },
+      ];
+    }
 
-  const s = daySummary(sessions, date, p);
-  const prevSession = previousSameTypeSession(sessions, date, p);
+    const s = daySummary(sessions, date, p);
+    const prevSession = previousSameTypeSession(sessions, date, p);
+    const planLabel = s.planName || "trening";
+    const volKg = Math.round(s.volume);
 
-  // Per-exercise analysis
-  type ExA = {
-    name: string;
-    nowVol: number;
-    prevVol: number;
-    pct: number | null;
-    topNow: number;
-    topPrev: number;
-    pr: boolean;
-    weightUp: boolean;
-    volDown: boolean;
-  };
-  const analyses: ExA[] = [];
-  const prNames: string[] = [];
+    // Per-exercise
+    const prNames: string[] = [];
+    type ExA = {
+      name: string;
+      pct: number | null;
+      topNow: number;
+      topPrev: number;
+      pr: boolean;
+      weightUp: boolean;
+    };
+    const analyses: ExA[] = [];
 
-  for (const ex of filled) {
-    const name = ex.name.trim() || "Ćwiczenie";
-    const done = filledWorkingSets(ex.sets);
-    const nowVol = filledVolume(ex.sets, ex.name);
-    const topNow = filledTopWeight(ex.sets);
-    const prev = previousExercise(sessions, date, ex.name);
-    const prevVol = prev ? filledVolume(prev.exercise.sets, ex.name, done.length) : 0;
-    const topPrev = prev ? filledTopWeight(prev.exercise.sets, done.length) : 0;
-    const flags = prFlags(sessions, date, ex);
-    const pr = flags.any;
-    if (pr) prNames.push(name);
-    const pct = prevVol > 0 ? ((nowVol - prevVol) / prevVol) * 100 : null;
-    analyses.push({
-      name,
-      nowVol,
-      prevVol,
-      pct,
-      topNow,
-      topPrev,
-      pr,
-      weightUp: topNow > topPrev + 0.05,
-      volDown: pct != null && pct < -0.5,
-    });
-  }
-
-  // ——— WERDYKT ———
-  const planLabel = s.planName || "trening";
-  const volKg = Math.round(s.volume);
-  let verdict = "";
-  let verdictTone: SummaryLine["tone"] = "info";
-
-  if (s.pct == null) {
-    verdict = `Sesja „${planLabel}”: ${volKg} kg w ${s.sets} seriach – pierwsza baza do porównań przy tym układzie.`;
-    verdictTone = "info";
-  } else if (s.pct >= 5) {
-    verdict = `Solidna sesja „${planLabel}”: ${volKg} kg, o ${s.pct.toFixed(0)}% więcej niż poprzednio${
-      prNames.length ? `, z rekordem na ${prNames[0]}` : ""
-    }.`;
-    verdictTone = "good";
-  } else if (s.pct > -10) {
-    verdict = `Sesja „${planLabel}”: ${volKg} kg, ok. ${Math.abs(s.pct).toFixed(0)}% ${
-      s.pct >= 0 ? "powyżej" : "poniżej"
-    } poprzedniego razu${prNames.length ? ` – nowy rekord: ${prNames[0]}` : ""}.`;
-    verdictTone = prNames.length ? "good" : "info";
-  } else if (s.pct > -20) {
-    verdict = `Sesja „${planLabel}”: ${volKg} kg, o ${Math.abs(s.pct).toFixed(0)}% mniej niż ostatnio – lekki spadek objętości${
-      prNames.length ? `, przy rekordzie na ${prNames[0]}` : ""
-    }.`;
-    verdictTone = prNames.length ? "info" : "info";
-  } else {
-    verdict = `Sesja „${planLabel}”: ${volKg} kg, o ${Math.abs(s.pct).toFixed(0)}% mniej niż poprzednio – wyraźnie lżejsza objętość.`;
-    verdictTone = "bad";
-  }
-  lines.push({ label: "Werdykt", text: verdict, tone: verdictTone });
-
-  // ——— OBJĘTOŚĆ (tylko jeśli jest porównanie i nie dubluje werdyktu liczbami w nadmiarze) ———
-  if (s.pct != null && prevSession && s.prevVolume > 0) {
-    const diff = Math.round(s.volume - s.prevVolume);
-    lines.push({
-      label: "Objętość",
-      text: `${volKg.toLocaleString("pl-PL")} kg · ${s.sets} serii · ${s.exercises} ćw. vs ${shortDatePL(
-        prevSession.date,
-      )}: ${s.pct >= 0 ? "+" : ""}${s.pct.toFixed(1)}% (${diff >= 0 ? "+" : "−"}${Math.abs(diff).toLocaleString("pl-PL")} kg).`,
-      tone: s.pct >= 5 ? "good" : s.pct <= -20 ? "bad" : "info",
-    });
-  }
-
-  // ——— REKORDY ———
-  if (prNames.length > 0) {
-    lines.push({
-      label: "Rekordy",
-      text: `${prNames.length}× PR: ${prNames.slice(0, 4).join(", ")}${prNames.length > 4 ? "…" : ""}.`,
-      tone: "good",
-    });
-  }
-
-  // ——— UWAGA (max 1–2 w całym podsumowaniu z tonem bad) ———
-  let attentionLeft = 2;
-  if (verdictTone === "bad") attentionLeft -= 1;
-
-  // Ćwiczenie ze spadkiem, ale NIE jeśli ma PR – wtedy neutralny opis ciężar vs objętość
-  const drops = analyses
-    .filter((a) => a.pct != null && a.pct <= -10)
-    .sort((a, b) => (a.pct ?? 0) - (b.pct ?? 0));
-
-  for (const d of drops.slice(0, 1)) {
-    if (d.pr || d.weightUp) {
-      lines.push({
-        label: "Forma",
-        text: `${d.name}: więcej ciężaru (${d.topPrev}→${d.topNow} kg), mniejsza objętość serii – typowa wymiana powtórzeń na obciążenie.`,
-        tone: "info",
+    for (const ex of filled) {
+      const name = (ex.name || "Ćwiczenie").trim();
+      const done = filledWorkingSets(ex.sets);
+      const nowVol = filledVolume(ex.sets, ex.name);
+      const topNow = filledTopWeight(ex.sets);
+      const prev = previousExercise(sessions, date, ex.name);
+      const prevVol = prev ? filledVolume(prev.exercise.sets, ex.name, done.length) : 0;
+      const topPrev = prev ? filledTopWeight(prev.exercise.sets, done.length) : 0;
+      let pr = false;
+      try {
+        pr = prFlags(sessions, date, ex).any;
+      } catch {
+        pr = false;
+      }
+      if (pr) prNames.push(name);
+      const pct = prevVol > 0 ? ((nowVol - prevVol) / prevVol) * 100 : null;
+      analyses.push({
+        name,
+        pct,
+        topNow,
+        topPrev,
+        pr,
+        weightUp: topNow > topPrev + 0.05,
       });
-    } else if (attentionLeft > 0 && (d.pct ?? 0) <= -20) {
+    }
+
+    // Werdykt
+    let verdictTone: SummaryLine["tone"] = "info";
+    let verdict: string;
+    if (s.pct == null) {
+      verdict = `Sesja „${planLabel}”: ${volKg} kg w ${s.sets} seriach – baza do kolejnych porównań.`;
+    } else if (s.pct >= 5) {
+      verdict = `Solidna sesja „${planLabel}”: ${volKg} kg, o ${s.pct.toFixed(0)}% więcej niż poprzednio${
+        prNames[0] ? `, rekord: ${prNames[0]}` : ""
+      }.`;
+      verdictTone = "good";
+    } else if (s.pct > -10) {
+      verdict = `Sesja „${planLabel}”: ${volKg} kg, ok. ${Math.abs(s.pct).toFixed(0)}% ${
+        s.pct >= 0 ? "powyżej" : "poniżej"
+      } poprzedniego razu${prNames[0] ? ` – rekord: ${prNames[0]}` : ""}.`;
+      verdictTone = prNames.length ? "good" : "info";
+    } else if (s.pct > -20) {
+      verdict = `Sesja „${planLabel}”: ${volKg} kg, o ${Math.abs(s.pct).toFixed(0)}% mniej niż ostatnio – lekki spadek objętości.`;
+    } else {
+      verdict = `Sesja „${planLabel}”: ${volKg} kg, o ${Math.abs(s.pct).toFixed(0)}% mniej niż poprzednio – wyraźnie lżejsza objętość.`;
+      verdictTone = "bad";
+    }
+    lines.push({ label: "Werdykt", text: verdict, tone: verdictTone });
+
+    if (s.pct != null && prevSession && s.prevVolume > 0) {
+      const diff = Math.round(s.volume - s.prevVolume);
       lines.push({
-        label: "Uwaga",
-        text: `${d.name}: objętość ${Math.abs(d.pct!).toFixed(0)}% niższa niż ostatnio przy podobnym ciężarze – warto dopiąć powtórzenia albo zejść 5–10% z obciążenia.`,
-        tone: "bad",
+        label: "Objętość",
+        text: `${volKg.toLocaleString("pl-PL")} kg · ${s.sets} serii · ${s.exercises} ćw. vs ${shortDatePL(
+          prevSession.date,
+        )}: ${s.pct >= 0 ? "+" : ""}${s.pct.toFixed(1)}% (${diff >= 0 ? "+" : "−"}${Math.abs(diff).toLocaleString("pl-PL")} kg).`,
+        tone: s.pct >= 5 ? "good" : s.pct <= -20 ? "bad" : "info",
       });
-      attentionLeft -= 1;
-    } else if ((d.pct ?? 0) <= -10) {
+    }
+
+    if (prNames.length > 0) {
       lines.push({
-        label: "Forma",
-        text: `${d.name}: lekko niższa objętość (${d.pct!.toFixed(0)}%) względem ostatniego razu.`,
+        label: "Rekordy",
+        text: `${prNames.length}× PR: ${prNames.slice(0, 4).join(", ")}${prNames.length > 4 ? "…" : ""}.`,
+        tone: "good",
+      });
+    }
+
+    let attentionLeft = verdictTone === "bad" ? 1 : 2;
+    const drops = analyses
+      .filter((a) => a.pct != null && a.pct <= -10)
+      .sort((a, b) => (a.pct ?? 0) - (b.pct ?? 0));
+
+    for (const d of drops.slice(0, 1)) {
+      if (d.pr || d.weightUp) {
+        lines.push({
+          label: "Forma",
+          text: `${d.name}: więcej ciężaru (${d.topPrev}→${d.topNow} kg), mniejsza objętość – wymiana powtórzeń na obciążenie.`,
+          tone: "info",
+        });
+      } else if (attentionLeft > 0 && (d.pct ?? 0) <= -20) {
+        lines.push({
+          label: "Uwaga",
+          text: `${d.name}: objętość ${Math.abs(d.pct!).toFixed(0)}% niższa – dopnij powtórzenia albo zejdź 5–10% z obciążenia.`,
+          tone: "bad",
+        });
+        attentionLeft -= 1;
+      } else {
+        lines.push({
+          label: "Forma",
+          text: `${d.name}: lekko niższa objętość (${d.pct!.toFixed(0)}%) względem ostatniego razu.`,
+          tone: "info",
+        });
+      }
+    }
+
+    // Muscle load – safe
+    let load: MuscleLoad[] = [];
+    try {
+      load = analyzeMuscleLoad(session);
+    } catch {
+      load = [];
+    }
+    if (load.length > 0) {
+      const top3 = load.slice(0, 3);
+      const shareSum = Math.round(top3.reduce((a, m) => a + m.share, 0) * 100);
+      lines.push({
+        label: "Obciążenie mięśni",
+        text: `Głównie: ${top3
+          .map((m) => `${m.label} ${Math.round(m.share * 100)}%`)
+          .join(" · ")} (${shareSum}% sesji).`,
         tone: "info",
       });
     }
-  }
 
-  // ——— OBCIĄŻENIE MIĘŚNI ———
-  const load = analyzeMuscleLoad(session);
-  if (load.length > 0) {
-    const top3 = load.slice(0, 3);
-    const shareSum = Math.round(top3.reduce((a, m) => a + m.share, 0) * 100);
-    lines.push({
-      label: "Obciążenie mięśni",
-      text: `Głównie: ${top3.map((m) => `${m.label} ${Math.round(m.share * 100)}%`).join(" · ")} (${shareSum}% sesji).`,
-      tone: "info",
-    });
-  }
+    // Week push/pull
+    try {
+      const d0 = new Date(date + "T12:00:00");
+      const day = (d0.getDay() + 6) % 7;
+      d0.setDate(d0.getDate() - day);
+      const weekStart = d0.toISOString().slice(0, 10);
+      const weekSessions = sessions.filter(
+        (s) => s.date >= weekStart && s.date <= date && !s.rest && !s.deload,
+      );
+      let push = 0;
+      let pull = 0;
+      for (const wsess of weekSessions) {
+        for (const m of analyzeMuscleLoad(wsess)) {
+          if (m.group === "klatka" || m.group === "barki" || m.group === "triceps") push += m.volume;
+          if (m.group === "plecy" || m.group === "biceps") pull += m.volume;
+        }
+      }
+      const pp = push + pull;
+      if (pp > 0) {
+        const pushPct = Math.round((push / pp) * 100);
+        const pullPct = 100 - pushPct;
+        if (weekSessions.length >= 2 && (pushPct >= 75 || pullPct >= 75) && attentionLeft > 0) {
+          lines.push({
+            label: "Balans",
+            text: `W tym tygodniu push ${pushPct}% / pull ${pullPct}% – warto dopchnąć brakującą stronę.`,
+            tone: "bad",
+          });
+          attentionLeft -= 1;
+        } else {
+          lines.push({
+            label: "Balans",
+            text: `Tydzień: push ${pushPct}% / pull ${pullPct}%${
+              weekSessions.length === 1 ? " (jedna sesja – normalne w splicie)." : "."
+            }`,
+            tone: "info",
+          });
+        }
+      }
 
-  // ——— BALANS PUSH/PULL – w skali tygodnia ———
-  const weekStart = (() => {
-    const d = new Date(date + "T12:00:00");
-    const day = (d.getDay() + 6) % 7; // pon=0
-    d.setDate(d.getDate() - day);
-    return d.toISOString().slice(0, 10);
-  })();
-  const weekSessions = sessions.filter(
-    (s) => s.date >= weekStart && s.date <= date && !s.rest && !s.deload,
-  );
-  let push = 0;
-  let pull = 0;
-  for (const wsess of weekSessions) {
-    for (const m of analyzeMuscleLoad(wsess)) {
-      if (m.group === "klatka" || m.group === "barki" || m.group === "triceps") push += m.volume;
-      if (m.group === "plecy" || m.group === "biceps") pull += m.volume;
+      const weekHasCore = weekSessions.some((wsess) =>
+        analyzeMuscleLoad(wsess).some((m) => m.group === "brzuch" && m.sets >= 2),
+      );
+      const sessionHasCore = load.some((m) => m.group === "brzuch" && m.sets >= 2);
+
+      if (session.durationSec && session.durationSec >= 60) {
+        const mins = Math.round(session.durationSec / 60);
+        const dens = mins > 0 ? Math.round(s.volume / mins) : 0;
+        lines.push({
+          label: "Czas",
+          text: `${mins} min · ${dens} kg/min.`,
+          tone: "info",
+        });
+      }
+
+      const recs: string[] = [];
+      const hardDrop = analyses.find((a) => a.pct != null && a.pct <= -20 && !a.pr && !a.weightUp);
+      if (hardDrop) {
+        recs.push(
+          `Przy ${hardDrop.name} rozważ −1 serię albo −5–10% ciężaru i domknięcie powtórzeń.`,
+        );
+      }
+      if (!weekHasCore && !sessionHasCore && s.sets >= 12) {
+        recs.push("W tym tygodniu brak pracy core – 2–3 serie deski lub spięć domkną stabilizację.");
+      }
+      if (recs.length === 0 && s.pct != null && s.pct >= 0) {
+        recs.push(
+          "Double progression: górny zakres powtórzeń we wszystkich seriach → najmniejszy skok ciężaru.",
+        );
+      }
+      if (recs.length > 0) {
+        lines.push({
+          label: "Rekomendacje",
+          text: recs
+            .slice(0, 2)
+            .map((r, i) => `${i + 1}. ${r}`)
+            .join(" "),
+          tone: hardDrop ? "bad" : "info",
+        });
+      }
+    } catch {
+      /* balans / czas / recs opcjonalne */
     }
-  }
-  const pp = push + pull;
-  if (pp > 0) {
-    const pushPct = Math.round((push / pp) * 100);
-    const pullPct = 100 - pushPct;
-    // Ostrzeżenie tylko gdy tydzień mocno zaburzony i mamy >1 sesję
-    if (weekSessions.length >= 2 && (pushPct >= 75 || pullPct >= 75) && attentionLeft > 0) {
-      lines.push({
-        label: "Balans",
-        text: `W tym tygodniu push ${pushPct}% / pull ${pullPct}% – warto dopchnąć brakującą stronę w kolejnej sesji.`,
-        tone: "bad",
-      });
-      attentionLeft -= 1;
-    } else if (weekSessions.length >= 1) {
-      lines.push({
-        label: "Balans",
-        text: `Tydzień: push ${pushPct}% / pull ${pullPct}%${
-          weekSessions.length === 1 ? " (na podstawie tej sesji – normalne w splicie)." : "."
-        }`,
+
+    return lines.slice(0, 8);
+  } catch {
+    return [
+      {
+        text: "Nie udało się zbudować podsumowania dla tej sesji.",
         tone: "info",
-      });
-    }
+      },
+    ];
   }
-
-  // ——— CORE – tylko gdy brak też w tygodniu ———
-  const weekHasCore = weekSessions.some((wsess) =>
-    analyzeMuscleLoad(wsess).some((m) => m.group === "brzuch" && m.sets >= 2),
-  );
-  const sessionHasCore = load.some((m) => m.group === "brzuch" && m.sets >= 2);
-
-  // ——— CZAS ———
-  if (session.durationSec && session.durationSec >= 60) {
-    const mins = Math.round(session.durationSec / 60);
-    const dens = mins > 0 ? Math.round(s.volume / mins) : 0;
-    lines.push({
-      label: "Czas",
-      text: `${mins} min · ${dens} kg/min.`,
-      tone: "info",
-    });
-  }
-
-  // ——— REKOMENDACJE (jedna sekcja, max 2 punkty) ———
-  const recs: string[] = [];
-  const hardDrop = analyses.find((a) => a.pct != null && a.pct <= -20 && !a.pr && !a.weightUp);
-  if (hardDrop) {
-    recs.push(
-      `Przy ${hardDrop.name} rozważ −1 serię albo −5–10% ciężaru i domknięcie powtórzeń.`,
-    );
-  }
-  if (!weekHasCore && !sessionHasCore && s.sets >= 12) {
-    recs.push("W tym tygodniu brak pracy core – 2–3 serie deski lub spięć domkną stabilizację.");
-  }
-  if (recs.length === 0 && s.pct != null && s.pct >= 0 && prNames.length === 0) {
-    recs.push(
-      "Double progression: gdy wszystkie serie w górnym zakresie powtórzeń – najmniejszy możliwy skok ciężaru.",
-    );
-  }
-  if (recs.length > 0) {
-    lines.push({
-      label: "Rekomendacje",
-      text: recs.slice(0, 2).map((r, i) => `${i + 1}. ${r}`).join(" "),
-      tone: hardDrop ? "bad" : "info",
-    });
-  }
-
-  // Max ~ sekcje, bez pustosłowia
-  return lines.slice(0, 8);
 }
 
 export function parseRepsOrTime(raw: string): { reps: number; timeSec?: number } {
