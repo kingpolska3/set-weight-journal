@@ -162,7 +162,13 @@ export function ExerciseCard({
   const nameInputRef = useRef<HTMLInputElement>(null);
 
   const progress = computeProgress(sessions, date, exercise);
-  const hasPrevExercise = Boolean(previousExercise(sessions, date, exercise.name));
+  const hasPrevExercise = (() => {
+    try {
+      return Boolean(previousExercise(sessions, date, exercise.name));
+    } catch {
+      return false;
+    }
+  })();
   // Pełna historia do wykresu (z deloadami); do planu i "Ostatnio" i tak bierzemy normalne dni
   const history = useMemo(
     () => exerciseHistory(sessions, exercise.name, { includeAll: true }),
