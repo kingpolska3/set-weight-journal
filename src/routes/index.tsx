@@ -588,16 +588,16 @@ function Index() {
                     ? session.rest
                       ? "dzień wolny"
                       : "deload"
-                    : summary.pct != null && summary.compareVolume > 0
-                      ? `${summary.compareVolume - summary.prevVolume >= 0 ? "+" : "−"}${Math.abs(
-                          Math.round(summary.compareVolume - summary.prevVolume),
+                    : summary.pct != null && (summary.compareVolume ?? summary.volume) > 0
+                      ? `${(summary.compareVolume ?? summary.volume) - summary.prevVolume >= 0 ? "+" : "−"}${Math.abs(
+                          Math.round((summary.compareVolume ?? summary.volume) - summary.prevVolume),
                         ).toLocaleString("pl-PL")} kg`
                       : undefined
                 }
                 subTone={
                   noProgress || summary.pct == null
                     ? ""
-                    : summary.compareVolume - summary.prevVolume >= 0
+                    : (summary.compareVolume ?? summary.volume) - summary.prevVolume >= 0
                       ? "text-success"
                       : "text-[#D9926F]"
                 }
