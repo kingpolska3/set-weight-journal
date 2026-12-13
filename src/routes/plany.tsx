@@ -716,6 +716,22 @@ function ClientEditor({
   const readOnly = row.access === "view";
   const setDays = (days: PlanDay[]) => onChange({ ...client, days });
   const patchDay = (d: PlanDay) => setDays(client.days.map((x) => (x.id === d.id ? d : x)));
+  const copyDay = (dayId: string) => {
+    const index = client.days.findIndex((day) => day.id === dayId);
+    const source = client.days[index];
+    if (!source) return;
+    const copy: PlanDay = {
+      ...source,
+      id: uid(),
+      name: `${source.name || "Dzień"} — kopia`,
+      exercises: source.exercises.map((exercise) => ({
+        ...exercise,
+        id: uid(),
+        sets: exercise.sets.map((set) => ({ ...set })),
+      })),
+    };
+    setDays([...client.days.slice(0, index + 1), copy, ...client.days.slice(index + 1)]);
+  };
 
   /** Zwijanie dni planu – true = zwinięty (persystencja + chmura) */
   const [collapsedDays, setCollapsedDays] = useState<Record<string, boolean>>(() =>

@@ -330,7 +330,7 @@ function CoachWorkoutPage() {
   };
 
   const finish = async () => {
-    if (!session) return;
+    if (!session || !planId) return;
     setSaving(true);
     try {
       const done: ClientSession = {
