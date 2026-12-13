@@ -19,6 +19,7 @@ import { Route as RezerwacjeRouteImport } from './routes/rezerwacje'
 import { Route as TrenerRouteImport } from './routes/trener'
 import { Route as TreningPodopiecznyRouteImport } from './routes/trening-podopieczny'
 import { Route as VsRouteImport } from './routes/vs'
+import { Route as WadyPostawyRouteImport } from './routes/wady-postawy'
 import { Route as PlanyTreningRouteImport } from './routes/plany_.trening'
 
 const IndexRoute = IndexRouteImport.update({
@@ -71,6 +72,11 @@ const VsRoute = VsRouteImport.update({
   path: '/vs',
   getParentRoute: () => rootRouteImport,
 } as any)
+const WadyPostawyRoute = WadyPostawyRouteImport.update({
+  id: '/wady-postawy',
+  path: '/wady-postawy',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const PlanyTreningRoute = PlanyTreningRouteImport.update({
   id: '/plany_/trening',
   path: '/plany/trening',
@@ -88,6 +94,7 @@ export interface FileRoutesByFullPath {
   '/trener': typeof TrenerRoute
   '/trening-podopieczny': typeof TreningPodopiecznyRoute
   '/vs': typeof VsRoute
+  '/wady-postawy': typeof WadyPostawyRoute
   '/plany/trening': typeof PlanyTreningRoute
 }
 export interface FileRoutesByTo {
@@ -101,6 +108,7 @@ export interface FileRoutesByTo {
   '/trener': typeof TrenerRoute
   '/trening-podopieczny': typeof TreningPodopiecznyRoute
   '/vs': typeof VsRoute
+  '/wady-postawy': typeof WadyPostawyRoute
   '/plany/trening': typeof PlanyTreningRoute
 }
 export interface FileRoutesById {
@@ -115,6 +123,7 @@ export interface FileRoutesById {
   '/trener': typeof TrenerRoute
   '/trening-podopieczny': typeof TreningPodopiecznyRoute
   '/vs': typeof VsRoute
+  '/wady-postawy': typeof WadyPostawyRoute
   '/plany_/trening': typeof PlanyTreningRoute
 }
 export interface FileRouteTypes {
@@ -130,6 +139,7 @@ export interface FileRouteTypes {
     | '/trener'
     | '/trening-podopieczny'
     | '/vs'
+    | '/wady-postawy'
     | '/plany/trening'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -143,6 +153,7 @@ export interface FileRouteTypes {
     | '/trener'
     | '/trening-podopieczny'
     | '/vs'
+    | '/wady-postawy'
     | '/plany/trening'
   id:
     | '__root__'
@@ -156,6 +167,7 @@ export interface FileRouteTypes {
     | '/trener'
     | '/trening-podopieczny'
     | '/vs'
+    | '/wady-postawy'
     | '/plany_/trening'
   fileRoutesById: FileRoutesById
 }
@@ -170,6 +182,7 @@ export interface RootRouteChildren {
   TrenerRoute: typeof TrenerRoute
   TreningPodopiecznyRoute: typeof TreningPodopiecznyRoute
   VsRoute: typeof VsRoute
+  WadyPostawyRoute: typeof WadyPostawyRoute
   PlanyTreningRoute: typeof PlanyTreningRoute
 }
 
@@ -245,6 +258,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof VsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/wady-postawy': {
+      id: '/wady-postawy'
+      path: '/wady-postawy'
+      fullPath: '/wady-postawy'
+      preLoaderRoute: typeof WadyPostawyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/plany_/trening': {
       id: '/plany_/trening'
       path: '/plany/trening'
@@ -266,6 +286,7 @@ const rootRouteChildren: RootRouteChildren = {
   TrenerRoute: TrenerRoute,
   TreningPodopiecznyRoute: TreningPodopiecznyRoute,
   VsRoute: VsRoute,
+  WadyPostawyRoute: WadyPostawyRoute,
   PlanyTreningRoute: PlanyTreningRoute,
 }
 export const routeTree = rootRouteImport
