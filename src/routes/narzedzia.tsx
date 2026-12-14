@@ -318,6 +318,8 @@ function ToolsPage() {
 
       <section className="mx-auto max-w-2xl space-y-6 px-4 py-6">
 
+        <ExerciseAtlas />
+
         {/* Muzyka treningowa – Spotify / YouTube Music */}
         <section className="rounded-2xl border border-border bg-card p-4">
           <div className="flex items-center gap-3">
@@ -427,7 +429,6 @@ function ToolsPage() {
         </section>
 
 
-        <ExerciseAtlas />
 
         <section className="rounded-2xl border border-border bg-card p-4">
           <div className="flex items-center gap-3">
