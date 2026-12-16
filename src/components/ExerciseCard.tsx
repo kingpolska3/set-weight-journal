@@ -81,16 +81,14 @@ function MetricPill({
   const up = hasPct && pct > 0.05;
   const down = hasPct && pct < -0.05;
   const Icon = up ? TrendingUp : down ? TrendingDown : Minus;
-  const iconTone = up ? "text-success" : down ? "text-danger" : "text-muted-foreground";
+  const tone = up ? "text-success" : down ? "text-danger" : "text-muted-foreground";
   return (
     <div className="inline-flex w-fit max-w-full items-center gap-1.5 rounded-full border border-border/80 bg-secondary px-2.5 py-1.5">
-      <Icon className={`h-3.5 w-3.5 shrink-0 ${iconTone}`} />
+      <Icon className={`h-3.5 w-3.5 shrink-0 ${tone}`} />
       <span className="text-[11px] text-muted-foreground">{label}</span>
       <span className="text-xs font-semibold tabular-nums text-muted-foreground">{value}</span>
       {hasPct ? (
-        <span className="text-[11px] font-semibold tabular-nums text-muted-foreground">
-          {pctLabel(pct)}
-        </span>
+        <span className={`text-[11px] font-semibold tabular-nums ${tone}`}>{pctLabel(pct)}</span>
       ) : null}
     </div>
   );
