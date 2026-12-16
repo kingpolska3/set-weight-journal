@@ -578,7 +578,7 @@ function Index() {
               </div>
             </div>
 
-            <div className="mt-4 grid grid-cols-3 gap-2">
+            <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
               <Stat label="Ćwiczenia" value={String(session.exercises.length)} />
               <Stat
                 label="Objętość"
@@ -588,18 +588,18 @@ function Index() {
                     ? session.rest
                       ? "dzień wolny"
                       : "deload"
-                    : summary.pct != null && (summary.compareVolume ?? summary.volume) > 0
-                      ? `${(summary.compareVolume ?? summary.volume) - summary.prevVolume >= 0 ? "+" : "−"}${Math.abs(
-                          Math.round((summary.compareVolume ?? summary.volume) - summary.prevVolume),
-                        ).toLocaleString("pl-PL")} kg`
+                    : summary.pct != null && summary.compareVolume > 0
+                      ? `${summary.compareVolume - summary.prevVolume >= 0 ? "+" : "−"}${Math.abs(
+                          Math.round(summary.compareVolume - summary.prevVolume),
+                        ).toLocaleString("pl-PL")} kg · ${summary.pct > 0 ? "+" : ""}${summary.pct.toFixed(1)}%`
                       : undefined
                 }
                 subTone={
                   noProgress || summary.pct == null
                     ? ""
-                    : (summary.compareVolume ?? summary.volume) - summary.prevVolume >= 0
+                    : summary.compareVolume - summary.prevVolume >= 0
                       ? "text-success"
-                      : "text-[#D9926F]"
+                      : "text-danger"
                 }
               />
               <Stat
@@ -614,8 +614,9 @@ function Index() {
                     ? ""
                     : summary.pct >= 0
                       ? "text-success"
-                      : "text-[#D9926F]"
+                      : "text-danger"
                 }
+                className="hidden sm:block"
               />
             </div>
           </div>
@@ -979,31 +980,26 @@ function Index() {
             </h2>
           </button>
           {!summaryCollapsed ? (
-            <ul className="mt-3 space-y-3">
-              {insights.map((line, i) => {
-                const accent =
-                  line.tone === "good"
-                    ? "bg-[#7FB88F]"
-                    : line.tone === "bad"
-                      ? "bg-[#D9926F]"
-                      : "bg-border";
-                return (
-                  <li key={i} className="flex gap-2.5 text-sm leading-snug">
-                    <span
-                      className={`mt-0.5 w-[3px] shrink-0 self-stretch rounded-full ${accent}`}
-                      aria-hidden
-                    />
-                    <div className="min-w-0">
-                      {line.label ? (
-                        <span className="mb-0.5 block text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-                          {line.label}
-                        </span>
-                      ) : null}
-                      <p className="text-[#C9CDD4]">{line.text}</p>
-                    </div>
-                  </li>
-                );
-              })}
+            <ul className="mt-3 space-y-2.5">
+              {insights.map((line, i) => (
+                <li
+                  key={i}
+                  className={`text-sm leading-snug ${
+                    line.tone === "good"
+                      ? "text-success"
+                      : line.tone === "bad"
+                        ? "text-danger"
+                        : "text-foreground"
+                  }`}
+                >
+                  {line.label ? (
+                    <span className="mb-0.5 block text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                      {line.label}
+                    </span>
+                  ) : null}
+                  {line.text}
+                </li>
+              ))}
             </ul>
           ) : null}
         </div>
@@ -1227,24 +1223,22 @@ function Stat({
   tone = "",
   sub,
   subTone = "",
+  className = "",
 }: {
   label: string;
   value: string;
   tone?: string;
   sub?: string | undefined;
   subTone?: string;
+  className?: string;
 }) {
   return (
-    <div className="rounded-xl border border-border bg-card px-3 py-2">
+    <div className={`rounded-xl border border-border bg-card px-3 py-2 ${className}`.trim()}>
       <p className="text-[11px] uppercase tracking-wide text-muted-foreground">{label}</p>
-      <p
-        className={`mt-0.5 flex flex-nowrap items-baseline gap-x-2 text-lg font-bold tabular-nums ${tone || "text-foreground"}`}
-      >
-        <span className="min-w-0 truncate">{value}</span>
+      <p className={`mt-0.5 flex flex-wrap items-baseline gap-x-1.5 text-lg font-bold tabular-nums ${tone || "text-foreground"}`}>
+        <span>{value}</span>
         {sub ? (
-          <span
-            className={`shrink-0 text-[11px] font-semibold leading-none ${subTone || "text-muted-foreground"}`}
-          >
+          <span className={`text-[11px] font-semibold leading-none ${subTone || "text-muted-foreground"}`}>
             {sub}
           </span>
         ) : null}
