@@ -16,16 +16,9 @@ import {
   Trash2,
   Upload,
   Volume2,
-  Music2,
 } from "lucide-react";
 import { toast } from "sonner";
 import { AppNav } from "@/components/AppNav";
-import {
-  loadMusicState,
-  parseMusicUrl,
-  saveMusicState,
-  type MusicSource,
-} from "@/lib/music-player";
 import { exportSessionsToPdf } from "@/lib/pdf-export";
 import {
   DEFAULT_REST,
@@ -92,12 +85,6 @@ export const Route = createFileRoute("/narzedzia")({
 
 function ToolsPage() {
   const { user } = useAuth();
-  const [musicUrl, setMusicUrl] = useState(() =>
-    typeof window !== "undefined" ? loadMusicState().inputUrl : "",
-  );
-  const [musicSource, setMusicSource] = useState<MusicSource>(() =>
-    typeof window !== "undefined" ? loadMusicState().source : null,
-  );
   const [templates, setTemplates] = useState<Template[]>([]);
   const [sessions, setSessions] = useState<Session[]>([]);
   const [name, setName] = useState("");
@@ -319,116 +306,6 @@ function ToolsPage() {
       <section className="mx-auto max-w-2xl space-y-6 px-4 py-6">
 
         <ExerciseAtlas />
-
-        {/* Muzyka treningowa – Spotify / YouTube Music */}
-        <section className="rounded-2xl border border-border bg-card p-4">
-          <div className="flex items-center gap-3">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/15">
-              <Music2 className="h-4 w-4 text-primary" />
-            </span>
-            <div>
-              <h2 className="text-sm font-semibold text-foreground">Muzyka na trening</h2>
-              <p className="text-xs text-muted-foreground">
-                Spotify lub YouTube Music – gra też po przejściu na inne zakładki.
-              </p>
-            </div>
-          </div>
-
-          <div className="mt-3 flex gap-2">
-            <button
-              type="button"
-              onClick={() => setMusicSource("spotify")}
-              className={`flex-1 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors ${
-                musicSource === "spotify"
-                  ? "border-[#1DB954] bg-[#1DB954]/15 text-[#1DB954]"
-                  : "border-border bg-secondary text-muted-foreground"
-              }`}
-            >
-              Spotify
-            </button>
-            <button
-              type="button"
-              onClick={() => setMusicSource("youtube")}
-              className={`flex-1 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors ${
-                musicSource === "youtube"
-                  ? "border-[#FF0033] bg-[#FF0033]/15 text-[#FF0033]"
-                  : "border-border bg-secondary text-muted-foreground"
-              }`}
-            >
-              YouTube Music
-            </button>
-          </div>
-
-          <label className="mt-3 block">
-            <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-              Link do playlisty lub utworu
-            </span>
-            <input
-              value={musicUrl}
-              onChange={(e) => setMusicUrl(e.target.value)}
-              placeholder={
-                musicSource === "spotify"
-                  ? "https://open.spotify.com/playlist/…"
-                  : "https://music.youtube.com/playlist?list=… lub youtube.com/watch?v=…"
-              }
-              className="mt-1 w-full rounded-xl border border-input bg-secondary px-3 py-2 text-sm text-foreground outline-none focus:border-primary"
-            />
-          </label>
-
-          <div className="mt-3 flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                const parsed = parseMusicUrl(musicUrl);
-                if (!parsed.embedUrl || !parsed.source) {
-                  toast.error(parsed.error || "Nie udało się otworzyć linku");
-                  return;
-                }
-                if (musicSource && parsed.source !== musicSource) {
-                  // użytkownik wybrał przycisk, ale link jest z innego serwisu – użyj rozpoznanego
-                  setMusicSource(parsed.source);
-                }
-                saveMusicState({
-                  source: parsed.source,
-                  inputUrl: musicUrl.trim(),
-                  embedUrl: parsed.embedUrl,
-                  open: true,
-                  minimized: false,
-                });
-                setMusicSource(parsed.source);
-                toast.success(
-                  parsed.source === "spotify"
-                    ? "Spotify – odtwarzacz na dole ekranu"
-                    : "YouTube – odtwarzacz na dole ekranu",
-                );
-              }}
-              className="inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold text-primary-foreground"
-              style={{
-                background:
-                  (musicSource || "spotify") === "spotify" ? "#1DB954" : "#FF0033",
-              }}
-            >
-              <Music2 className="h-3.5 w-3.5" /> Odtwarzaj
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                const cur = loadMusicState();
-                saveMusicState({ ...cur, open: false });
-                toast.message("Odtwarzacz zamknięty");
-              }}
-              className="rounded-xl border border-border px-3 py-2 text-xs font-medium text-muted-foreground hover:text-foreground"
-            >
-              Zamknij odtwarzacz
-            </button>
-          </div>
-          <p className="mt-2 text-[11px] text-muted-foreground">
-            Spotify wymaga czasem konta / aplikacji na telefonie. YouTube Music: wklej link z
-            music.youtube.com lub zwykłego YouTube (film / playlista).
-          </p>
-        </section>
-
-
 
         <section className="rounded-2xl border border-border bg-card p-4">
           <div className="flex items-center gap-3">
