@@ -509,7 +509,7 @@ export function ExerciseCard({
             <p className="text-[11px] font-medium text-muted-foreground">
               Progres serii względem {shortDatePL(progress.prevDate)}
             </p>
-            <div className="flex flex-col gap-1.5">
+            <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
               <MetricPill
                 label="Powtórzenia"
                 value={String(totalReps(exercise.sets))}
