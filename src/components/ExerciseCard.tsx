@@ -504,30 +504,28 @@ export function ExerciseCard({
       </div>
 
       <div className="mt-3 space-y-2 rounded-2xl border border-border bg-secondary/40 p-3">
-        {(
-          <div className="flex flex-wrap items-center gap-1.5">
-            <MetricPill
-              label="Powtórzenia"
-              value={String(totalReps(exercise.sets))}
-              pct={progress?.repsPct ?? null}
-            />
-            <MetricPill
-              label="Ciężar"
-              value={`${topWeight(exercise.sets)} kg`}
-              pct={progress?.weightPct ?? null}
-            />
-            <MetricPill
-              label="Objętość"
-              value={`${volume(exercise.sets, exercise.name).toFixed(0)} kg`}
-              pct={progress?.volumePct ?? null}
-            />
-            <MetricPill
-              label="Estym. 1RM"
-              value={`${e1rm.toFixed(1)} kg`}
-              pct={progress?.e1rmPct ?? null}
-            />
-          </div>
-        )}
+        <div className="flex flex-wrap items-center gap-1.5">
+          <MetricPill
+            label="Powtórzenia"
+            value={String(totalReps(exercise.sets))}
+            pct={progress?.repsPct ?? null}
+          />
+          <MetricPill
+            label="Ciężar"
+            value={`${topWeight(exercise.sets)} kg`}
+            pct={progress?.weightPct ?? null}
+          />
+          <MetricPill
+            label="Objętość"
+            value={`${volume(exercise.sets, exercise.name).toFixed(0)} kg`}
+            pct={progress?.volumePct ?? null}
+          />
+          <MetricPill
+            label="Estym. 1RM"
+            value={`${e1rm.toFixed(1)} kg`}
+            pct={progress?.e1rmPct ?? null}
+          />
+        </div>
         <div className="flex flex-wrap items-center gap-1.5">
           {progress ? (
             <span className="rounded-full border border-border bg-background/70 px-2.5 py-1 text-[11px] text-muted-foreground">
