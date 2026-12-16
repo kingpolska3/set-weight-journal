@@ -67,47 +67,28 @@ function pctLabel(v: number) {
   return `${sign}${v.toFixed(1)}%`;
 }
 
-function ProgressPill({ label, value }: { label: string; value: number }) {
-  const up = value > 0.05;
-  const down = value < -0.05;
-  const Icon = up ? TrendingUp : down ? TrendingDown : Minus;
-  const tone = up ? "text-success" : down ? "text-danger" : "text-muted-foreground";
-  return (
-    <div className="flex items-center gap-1.5 rounded-full border border-border bg-background/70 px-2.5 py-1">
-      <Icon className={`h-3.5 w-3.5 ${tone}`} />
-      <span className="text-[11px] uppercase tracking-wide text-muted-foreground">{label}</span>
-      <span className={`text-xs font-semibold tabular-nums ${tone}`}>{pctLabel(value)}</span>
-    </div>
-  );
-}
-
-function StatChip({
+/** Jedna rameczka: ikona · etykieta · wartość · % progresu */
+function MetricPill({
   label,
   value,
-  hint,
-  hintTone,
+  pct,
 }: {
   label: string;
   value: string;
-  hint?: string;
-  hintTone?: "up" | "down";
+  pct?: number | null;
 }) {
+  const hasPct = typeof pct === "number";
+  const up = hasPct && pct > 0.05;
+  const down = hasPct && pct < -0.05;
+  const Icon = up ? TrendingUp : down ? TrendingDown : Minus;
+  const tone = up ? "text-success" : down ? "text-danger" : "text-muted-foreground";
   return (
-    <div className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background/70 px-2.5 py-1 text-[11px] tabular-nums">
-      <span className="text-muted-foreground">{label}</span>
-      <span className="font-semibold text-foreground">{value}</span>
-      {hint ? (
-        <span
-          className={
-            hintTone === "up"
-              ? "font-medium text-success"
-              : hintTone === "down"
-                ? "font-medium text-danger"
-                : "text-muted-foreground"
-          }
-        >
-          ({hint})
-        </span>
+    <div className="inline-flex items-center gap-1 rounded-full border border-border bg-background/70 px-2.5 py-1">
+      <Icon className={`h-3.5 w-3.5 shrink-0 ${tone}`} />
+      <span className="text-[11px] text-muted-foreground">{label}</span>
+      <span className="text-xs font-semibold tabular-nums text-foreground">{value}</span>
+      {hasPct ? (
+        <span className={`text-[11px] font-semibold tabular-nums ${tone}`}>{pctLabel(pct)}</span>
       ) : null}
     </div>
   );
@@ -523,45 +504,44 @@ export function ExerciseCard({
       </div>
 
       <div className="mt-3 space-y-2 rounded-2xl border border-border bg-secondary/40 p-3">
+        {(
+          <div className="flex flex-wrap items-center gap-1.5">
+            <MetricPill
+              label="Powtórzenia"
+              value={String(totalReps(exercise.sets))}
+              pct={progress?.repsPct ?? null}
+            />
+            <MetricPill
+              label="Ciężar"
+              value={`${topWeight(exercise.sets)} kg`}
+              pct={progress?.weightPct ?? null}
+            />
+            <MetricPill
+              label="Objętość"
+              value={`${volume(exercise.sets, exercise.name).toFixed(0)} kg`}
+              pct={progress?.volumePct ?? null}
+            />
+            <MetricPill
+              label="Estym. 1RM"
+              value={`${e1rm.toFixed(1)} kg`}
+              pct={progress?.e1rmPct ?? null}
+            />
+          </div>
+        )}
         <div className="flex flex-wrap items-center gap-1.5">
           {progress ? (
-            <>
-              <ProgressPill label="objętość" value={progress.volumePct} />
-              <ProgressPill label="ciężar" value={progress.weightPct} />
-              <ProgressPill label="powt." value={progress.repsPct} />
-              <ProgressPill label="1RM" value={progress.e1rmPct} />
-              <span className="rounded-full bg-background/60 px-2.5 py-1 text-[11px] text-muted-foreground">
-                vs {progress.prevDate}
-              </span>
-            </>
+            <span className="rounded-full border border-border bg-background/70 px-2.5 py-1 text-[11px] text-muted-foreground">
+              vs {shortDatePL(progress.prevDate)}
+            </span>
           ) : previousSession ? (
-            <span className="text-[11px] text-muted-foreground">
-              Wpisz serie, żeby zobaczyć progres względem {shortDatePL(previousSession.date)}
+            <span className="rounded-full border border-border bg-background/70 px-2.5 py-1 text-[11px] text-muted-foreground">
+              Wpisz serie · vs {shortDatePL(previousSession.date)}
             </span>
           ) : (
-            <span className="text-[11px] text-muted-foreground">
-              Pierwszy zapis tego ćwiczenia – progres pojawi się następnym razem
+            <span className="rounded-full border border-border bg-background/70 px-2.5 py-1 text-[11px] text-muted-foreground">
+              Pierwszy zapis tego ćwiczenia
             </span>
           )}
-        </div>
-
-        <div className="flex flex-wrap items-center gap-1.5">
-          <StatChip
-            label="Objętość"
-            value={`${volume(exercise.sets, exercise.name).toFixed(1)} kg`}
-          />
-          <StatChip label="Max" value={`${topWeight(exercise.sets)} kg`} />
-          <StatChip label="Powtórzenia" value={String(totalReps(exercise.sets))} />
-          <StatChip
-            label="Estym. 1RM"
-            value={`${e1rm.toFixed(1)} kg`}
-            hint={
-              prevE1rm > 0
-                ? `${e1rm >= prevE1rm ? "+" : ""}${(e1rm - prevE1rm).toFixed(1)} kg`
-                : undefined
-            }
-            hintTone={prevE1rm > 0 ? (e1rm >= prevE1rm ? "up" : "down") : undefined}
-          />
           <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background/70 px-2.5 py-1">
             <span className="text-[11px] text-muted-foreground">Zakres</span>
             <input
