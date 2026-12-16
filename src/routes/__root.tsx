@@ -13,7 +13,6 @@ import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { applyTheme, loadTheme } from "../lib/theme";
 import { registerOfflineSupport } from "../lib/pwa";
-import { MusicPlayer } from "@/components/MusicPlayer";
 
 function NotFoundComponent() {
   return (
@@ -151,7 +150,6 @@ function RootComponent() {
   return (
     <QueryClientProvider client={queryClient}>
       <Outlet />
-      <MusicPlayer />
       <Toaster />
     </QueryClientProvider>
   );
