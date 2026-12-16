@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   Ban,
   BatteryCharging,
@@ -589,9 +589,16 @@ function Index() {
                       ? "dzień wolny"
                       : "deload"
                     : summary.pct != null && summary.compareVolume > 0
-                      ? `${summary.compareVolume - summary.prevVolume >= 0 ? "+" : "−"}${Math.abs(
-                          Math.round(summary.compareVolume - summary.prevVolume),
-                        ).toLocaleString("pl-PL")} kg · ${summary.pct > 0 ? "+" : ""}${summary.pct.toFixed(1)}%`
+                      ? (
+                          <>
+                            {`${summary.compareVolume - summary.prevVolume >= 0 ? "+" : "−"}${Math.abs(
+                              Math.round(summary.compareVolume - summary.prevVolume),
+                            ).toLocaleString("pl-PL")} kg`}
+                            <span className="sm:hidden">
+                              {` · ${summary.pct > 0 ? "+" : ""}${summary.pct.toFixed(1)}%`}
+                            </span>
+                          </>
+                        )
                       : undefined
                 }
                 subTone={
@@ -1228,7 +1235,7 @@ function Stat({
   label: string;
   value: string;
   tone?: string;
-  sub?: string | undefined;
+  sub?: ReactNode;
   subTone?: string;
   className?: string;
 }) {
