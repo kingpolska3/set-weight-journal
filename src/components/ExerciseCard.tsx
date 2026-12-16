@@ -83,7 +83,7 @@ function MetricPill({
   const Icon = up ? TrendingUp : down ? TrendingDown : Minus;
   const tone = up ? "text-success" : down ? "text-danger" : "text-muted-foreground";
   return (
-    <div className="inline-flex items-center gap-1 rounded-full border border-border bg-background/70 px-2.5 py-1">
+    <div className="inline-flex w-fit max-w-full items-center gap-1.5 rounded-full border border-border bg-background/70 px-2.5 py-1.5">
       <Icon className={`h-3.5 w-3.5 shrink-0 ${tone}`} />
       <span className="text-[11px] text-muted-foreground">{label}</span>
       <span className="text-xs font-semibold tabular-nums text-foreground">{value}</span>
@@ -509,7 +509,7 @@ export function ExerciseCard({
             <p className="text-[11px] font-medium text-muted-foreground">
               Progres serii względem {shortDatePL(progress.prevDate)}
             </p>
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex flex-col gap-1.5">
               <MetricPill
                 label="Powtórzenia"
                 value={String(totalReps(exercise.sets))}
@@ -525,7 +525,7 @@ export function ExerciseCard({
                 value={`${e1rm.toFixed(1)} kg`}
                 pct={progress.e1rmPct}
               />
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background/70 px-2.5 py-1">
+              <span className="inline-flex w-fit items-center gap-1.5 rounded-full border border-border bg-background/70 px-2.5 py-1">
                 <span className="text-[11px] text-muted-foreground">Zakres</span>
                 <input
                   value={rangeValue}
@@ -550,18 +550,18 @@ export function ExerciseCard({
                 ? `Wpisz serie, żeby zobaczyć progres względem ${shortDatePL(previousSession.date)}`
                 : "Pierwszy zapis tego ćwiczenia – progres pojawi się następnym razem"}
             </p>
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background/70 px-2.5 py-1 text-[11px] tabular-nums">
+            <div className="flex flex-col gap-1.5">
+              <span className="inline-flex w-fit items-center gap-1.5 rounded-full border border-border bg-background/70 px-2.5 py-1 text-[11px] tabular-nums">
                 <span className="text-muted-foreground">Objętość</span>
                 <span className="font-semibold text-foreground">
                   {volume(exercise.sets, exercise.name).toFixed(1)} kg
                 </span>
               </span>
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background/70 px-2.5 py-1 text-[11px] tabular-nums">
+              <span className="inline-flex w-fit items-center gap-1.5 rounded-full border border-border bg-background/70 px-2.5 py-1 text-[11px] tabular-nums">
                 <span className="text-muted-foreground">Powtórzenia</span>
                 <span className="font-semibold text-foreground">{totalReps(exercise.sets)}</span>
               </span>
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background/70 px-2.5 py-1 text-[11px] tabular-nums">
+              <span className="inline-flex w-fit items-center gap-1.5 rounded-full border border-border bg-background/70 px-2.5 py-1 text-[11px] tabular-nums">
                 <span className="text-muted-foreground">Estym. 1RM</span>
                 <span className="font-semibold text-foreground">{e1rm.toFixed(1)} kg</span>
                 {prevE1rm > 0 ? (
@@ -571,7 +571,7 @@ export function ExerciseCard({
                   </span>
                 ) : null}
               </span>
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background/70 px-2.5 py-1">
+              <span className="inline-flex w-fit items-center gap-1.5 rounded-full border border-border bg-background/70 px-2.5 py-1">
                 <span className="text-[11px] text-muted-foreground">Zakres</span>
                 <input
                   value={rangeValue}
