@@ -21,16 +21,21 @@ import {
   loadRestEnabled,
   REST_ENABLED_CHANGED,
 } from "@/lib/rest-settings";
+import {
+  loadTipsEnabled,
+  TIPS_ENABLED_CHANGED,
+} from "@/lib/tip-settings";
 import { getCollapsedExerciseIds, setCollapsedExercise } from "@/lib/ui-prefs";
 import { ATLAS_NAMES } from "@/lib/exercise-atlas";
 import {
   best1RM,
+  exerciseProfile,
+  isAutoRepRange,
   formatRepsOrTime,
   formatTime,
   parseRepsOrTime,
   bestInWindow,
   computeProgress,
-  previousExercise,
   exerciseHistory,
   nextSessionSuggestions,
   prFlags,
@@ -68,10 +73,42 @@ function ProgressPill({ label, value }: { label: string; value: number }) {
   const Icon = up ? TrendingUp : down ? TrendingDown : Minus;
   const tone = up ? "text-success" : down ? "text-danger" : "text-muted-foreground";
   return (
-    <div className="flex items-center gap-1.5 rounded-full bg-secondary px-2.5 py-1">
+    <div className="flex items-center gap-1.5 rounded-full border border-border bg-background/70 px-2.5 py-1">
       <Icon className={`h-3.5 w-3.5 ${tone}`} />
       <span className="text-[11px] uppercase tracking-wide text-muted-foreground">{label}</span>
       <span className={`text-xs font-semibold tabular-nums ${tone}`}>{pctLabel(value)}</span>
+    </div>
+  );
+}
+
+function StatChip({
+  label,
+  value,
+  hint,
+  hintTone,
+}: {
+  label: string;
+  value: string;
+  hint?: string;
+  hintTone?: "up" | "down";
+}) {
+  return (
+    <div className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background/70 px-2.5 py-1 text-[11px] tabular-nums">
+      <span className="text-muted-foreground">{label}</span>
+      <span className="font-semibold text-foreground">{value}</span>
+      {hint ? (
+        <span
+          className={
+            hintTone === "up"
+              ? "font-medium text-success"
+              : hintTone === "down"
+                ? "font-medium text-danger"
+                : "text-muted-foreground"
+          }
+        >
+          ({hint})
+        </span>
+      ) : null}
     </div>
   );
 }
@@ -95,21 +132,28 @@ export function ExerciseCard({
   const [open, setOpen] = useState(false);
   const [picked, setPicked] = useState<number[]>([]);
   const [restSignal, setRestSignal] = useState<Record<number, number>>({});
-  const [collapsed, setCollapsed] = useState(() => getCollapsedExerciseIds(date).has(exercise.id));
+  const [collapsed, setCollapsed] = useState(false);
   const [nameOpen, setNameOpen] = useState(false);
   const [nameQuery, setNameQuery] = useState("");
   
   // Stan sprawdzający, czy timery przerw są włączone w localStorage (domyślnie true)
-  const [restEnabled, setRestEnabled] = useState(() => loadRestEnabled());
+  const [restEnabled, setRestEnabled] = useState(true);
+  const [tipsEnabled, setTipsEnabled] = useState(true);
 
   useEffect(() => {
-    const sync = () => setRestEnabled(loadRestEnabled());
-    sync();
-    window.addEventListener(REST_ENABLED_CHANGED, sync);
-    window.addEventListener("storage", sync);
+    const syncRest = () => setRestEnabled(loadRestEnabled());
+    const syncTips = () => setTipsEnabled(loadTipsEnabled());
+    syncRest();
+    syncTips();
+    window.addEventListener(REST_ENABLED_CHANGED, syncRest);
+    window.addEventListener(TIPS_ENABLED_CHANGED, syncTips);
+    window.addEventListener("storage", syncRest);
+    window.addEventListener("storage", syncTips);
     return () => {
-      window.removeEventListener(REST_ENABLED_CHANGED, sync);
-      window.removeEventListener("storage", sync);
+      window.removeEventListener(REST_ENABLED_CHANGED, syncRest);
+      window.removeEventListener(TIPS_ENABLED_CHANGED, syncTips);
+      window.removeEventListener("storage", syncRest);
+      window.removeEventListener("storage", syncTips);
     };
   }, []);
 
@@ -124,6 +168,8 @@ export function ExerciseCard({
 
   const bumpRest = (i: number, s: { reps: number; weight: number }) => {
     if (!s.reps || !s.weight) return;
+    // Jeśli przerwa jest już zapisana przy tej serii — nie odpalaj kolejnego timera
+    if (exercise.sets[i]?.restSec) return;
     setRestSignal((prev) => ({ ...prev, [i]: (prev[i] ?? 0) + 1 }));
   };
 
@@ -153,13 +199,6 @@ export function ExerciseCard({
   const nameInputRef = useRef<HTMLInputElement>(null);
 
   const progress = computeProgress(sessions, date, exercise);
-  const hasPrevExercise = (() => {
-    try {
-      return Boolean(previousExercise(sessions, date, exercise.name));
-    } catch {
-      return false;
-    }
-  })();
   // Pełna historia do wykresu (z deloadami); do planu i "Ostatnio" i tak bierzemy normalne dni
   const history = useMemo(
     () => exerciseHistory(sessions, exercise.name, { includeAll: true }),
@@ -186,6 +225,13 @@ export function ExerciseCard({
   const best30 = bestInWindow(sessions, date, exercise.name, 30);
   const best60 = bestInWindow(sessions, date, exercise.name, 60);
   const e1rm = best1RM(exercise.sets);
+  const profile = exerciseProfile(exercise.name || "");
+  const autoRange = `${profile.repRange[0]}–${profile.repRange[1]}`;
+  // Z planu trenera zostaje ręczny zakres; automatyczny zawsze liczony z NAZWY ćwiczenia
+  const rangeValue =
+    (exercise.coachRange || "").trim() && !isAutoRepRange(exercise.coachRange)
+      ? (exercise.coachRange || "").trim()
+      : autoRange;
   const prevE1rm = history.filter((h) => h.date < date).slice(-1)[0]?.e1rm ?? 0;
 
   const allSetsDone = exercise.sets.length > 0 && exercise.sets.every(isSetFilled);
@@ -278,7 +324,7 @@ export function ExerciseCard({
             onChange={(e) => {
               const v = e.target.value;
               setNameQuery(v);
-              update({ name: v });
+              update({ name: v, coachRange: isAutoRepRange(exercise.coachRange) ? undefined : exercise.coachRange });
               if (!nameOpen) setNameOpen(true);
             }}
             onFocus={() => {
@@ -305,7 +351,7 @@ export function ExerciseCard({
                     type="button"
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => {
-                      update({ name: n });
+                      update({ name: n, coachRange: isAutoRepRange(exercise.coachRange) ? undefined : exercise.coachRange });
                       setNameQuery(n);
                       setNameOpen(false);
                     }}
@@ -397,20 +443,11 @@ export function ExerciseCard({
                 onDone={(p) => bumpRest(i, { reps: p.reps || p.timeSec || 0, weight: set.weight })}
               />
               <span className="text-sm text-muted-foreground">x</span>
-              <input
-                type="number"
-                inputMode="decimal"
-                step="0.5"
-                value={set.weight || ""}
-                onChange={(e) => updateSet(i, { weight: Number(e.target.value) })}
-                onBlur={(e) => bumpRest(i, { reps: set.reps, weight: Number(e.target.value) })}
-                placeholder={set.prevWeight ? String(set.prevWeight) : "—"}
-                title={set.prevWeight ? `Ostatnio: ${set.prevWeight} kg` : undefined}
-                className={`w-16 rounded-lg border bg-secondary px-2 py-2 text-center text-sm tabular-nums outline-none focus:border-primary ${
-                  set.prevWeight && !set.weight
-                    ? "border-primary/60 placeholder:font-semibold placeholder:text-primary"
-                    : "border-input"
-                }`}
+              <WeightInput
+                weight={set.weight}
+                prevWeight={set.prevWeight}
+                onCommit={(w) => updateSet(i, { weight: w })}
+                onDone={(w) => bumpRest(i, { reps: set.reps, weight: w })}
               />
               {/* Timer wyświetla się tylko wtedy, gdy globalna opcja restEnabled jest włączona */}
               {restEnabled &&
@@ -420,8 +457,10 @@ export function ExerciseCard({
                 <RestTimer
                   compact
                   autoSignal={restSignal[i] ?? 0}
+                  saved={typeof set.restSec === "number" && set.restSec > 0}
                   {...(set.restSec !== undefined ? { presetSec: set.restSec } : {})}
                   onSave={(secVal) => updateSet(i, { restSec: secVal })}
+                  onClearSaved={() => updateSet(i, { restSec: undefined })}
                 />
               ) : null}
               <button
@@ -472,14 +511,6 @@ export function ExerciseCard({
           >
             <Plus className="h-3.5 w-3.5" /> Rozgrzewkowa
           </button>
-          {exercise.coachRange ? (
-            <span
-              className="inline-flex items-center rounded-lg border border-primary/40 bg-primary/10 px-2.5 py-1.5 text-xs font-semibold tabular-nums text-primary"
-              title="Zakres z planu (tylko podgląd)"
-            >
-              Zakres: {exercise.coachRange}
-            </span>
-          ) : null}
           {exercise.coachRest ? (
             <span
               className="inline-flex items-center rounded-lg border border-border bg-secondary px-2.5 py-1.5 text-xs tabular-nums text-muted-foreground"
@@ -491,43 +522,67 @@ export function ExerciseCard({
         </div>
       </div>
 
-      <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-border pt-3">
-        {progress ? (
-          <>
-            <ProgressPill label="objętość" value={progress.volumePct} />
-            <ProgressPill label="ciężar" value={progress.weightPct} />
-            <ProgressPill label="powt." value={progress.repsPct} />
-            <ProgressPill label="1RM" value={progress.e1rmPct} />
-            <span className="text-[11px] text-muted-foreground">vs {progress.prevDate}</span>
-          </>
-        ) : hasPrevExercise ? (
-          <span className="text-[11px] text-muted-foreground">
-            Wpisz powtórzenia i ciężar, żeby zobaczyć progres względem ostatniego razu
-          </span>
-        ) : (
-          <span className="text-[11px] text-muted-foreground">
-            Pierwszy zapis tego ćwiczenia – progres pojawi się następnym razem
-          </span>
-        )}
-      </div>
-
-      <div className="mt-2 flex flex-wrap gap-3 text-[11px] tabular-nums text-muted-foreground">
-        <span>Objętość: {volume(exercise.sets, exercise.name).toFixed(1)} kg</span>
-        <span>Max: {topWeight(exercise.sets)} kg</span>
-        <span>Powtórzenia: {totalReps(exercise.sets)}</span>
-        <span className="text-foreground">
-          Estym. 1RM: <strong>{e1rm.toFixed(1)} kg</strong>{" "}
-          {prevE1rm > 0 ? (
-            <span className={e1rm >= prevE1rm ? "text-success" : "text-danger"}>
-              ({e1rm >= prevE1rm ? "+" : ""}
-              {(e1rm - prevE1rm).toFixed(1)} kg)
+      <div className="mt-3 space-y-2 rounded-2xl border border-border bg-secondary/40 p-3">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {progress ? (
+            <>
+              <ProgressPill label="objętość" value={progress.volumePct} />
+              <ProgressPill label="ciężar" value={progress.weightPct} />
+              <ProgressPill label="powt." value={progress.repsPct} />
+              <ProgressPill label="1RM" value={progress.e1rmPct} />
+              <span className="rounded-full bg-background/60 px-2.5 py-1 text-[11px] text-muted-foreground">
+                vs {progress.prevDate}
+              </span>
+            </>
+          ) : previousSession ? (
+            <span className="text-[11px] text-muted-foreground">
+              Wpisz serie, żeby zobaczyć progres względem {shortDatePL(previousSession.date)}
             </span>
-          ) : null}
-        </span>
+          ) : (
+            <span className="text-[11px] text-muted-foreground">
+              Pierwszy zapis tego ćwiczenia – progres pojawi się następnym razem
+            </span>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5">
+          <StatChip
+            label="Objętość"
+            value={`${volume(exercise.sets, exercise.name).toFixed(1)} kg`}
+          />
+          <StatChip label="Max" value={`${topWeight(exercise.sets)} kg`} />
+          <StatChip label="Powtórzenia" value={String(totalReps(exercise.sets))} />
+          <StatChip
+            label="Estym. 1RM"
+            value={`${e1rm.toFixed(1)} kg`}
+            hint={
+              prevE1rm > 0
+                ? `${e1rm >= prevE1rm ? "+" : ""}${(e1rm - prevE1rm).toFixed(1)} kg`
+                : undefined
+            }
+            hintTone={prevE1rm > 0 ? (e1rm >= prevE1rm ? "up" : "down") : undefined}
+          />
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background/70 px-2.5 py-1">
+            <span className="text-[11px] text-muted-foreground">Zakres</span>
+            <input
+              value={rangeValue}
+              onChange={(e) => update({ coachRange: e.target.value })}
+              className="w-14 rounded-md border border-border bg-secondary px-1.5 py-0.5 text-center text-[11px] font-semibold tabular-nums text-primary outline-none focus:border-primary"
+              placeholder={autoRange}
+              maxLength={12}
+              aria-label="Zakres powtórzeń"
+              title={`Zakres dla „${profile.kind}”: ${autoRange}${
+                (exercise.coachRange || "").trim() && !isAutoRepRange(exercise.coachRange)
+                  ? " (z planu / własny)"
+                  : " (auto)"
+              }`}
+            />
+          </span>
+        </div>
       </div>
 
-      {/* SEKCJA: NA DZISIEJSZY TRENING */}
-      {exercise.name.trim() ? (
+      {/* SEKCJA: NA DZISIEJSZY TRENING — można wyłączyć w Narzędziach */}
+      {tipsEnabled && exercise.name.trim() ? (
         <div className="mt-3 space-y-1.5 rounded-xl border border-border bg-secondary/50 p-3">
           <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-primary">
             <Lightbulb className="h-3.5 w-3.5" /> Na dzisiejszy trening
@@ -693,6 +748,76 @@ function BestBox({
   );
 }
 
+
+function WeightInput({
+  weight,
+  prevWeight,
+  onCommit,
+  onDone,
+}: {
+  weight: number;
+  prevWeight?: number;
+  onCommit: (w: number) => void;
+  onDone: (w: number) => void;
+}) {
+  const display = weight ? String(weight) : "";
+  const [draft, setDraft] = useState(display);
+  const [focused, setFocused] = useState(false);
+
+  useEffect(() => {
+    if (!focused) setDraft(weight ? String(weight) : "");
+  }, [weight, focused]);
+
+  const commit = (raw: string) => {
+    const v = raw.trim().replace(",", ".");
+    if (v === "" || v === ".") {
+      onCommit(0);
+      return 0;
+    }
+    const n = Number(v);
+    if (!Number.isFinite(n)) {
+      onCommit(weight || 0);
+      return weight || 0;
+    }
+    onCommit(n);
+    return n;
+  };
+
+  return (
+    <input
+      type="text"
+      inputMode="decimal"
+      value={draft}
+      onFocus={() => setFocused(true)}
+      onChange={(e) => {
+        const raw = e.target.value.replace(",", ".");
+        // pozwól pisać: 6, 60, 60.5, .
+        if (raw !== "" && !/^\d*\.?\d*$/.test(raw)) return;
+        setDraft(raw);
+        // aktualizuj rodzica tylko przy sensownej liczbie (nie w trakcie „60.” → utrata kropki)
+        if (raw === "" ) {
+          onCommit(0);
+        } else if (/^\d+(\.\d+)?$/.test(raw)) {
+          onCommit(Number(raw));
+        }
+      }}
+      onBlur={() => {
+        setFocused(false);
+        const n = commit(draft);
+        setDraft(n ? String(n) : "");
+        onDone(n);
+      }}
+      placeholder={prevWeight ? String(prevWeight) : "—"}
+      title={prevWeight ? `Ostatnio: ${prevWeight} kg` : undefined}
+      className={`w-16 rounded-lg border bg-secondary px-2 py-2 text-center text-sm tabular-nums outline-none focus:border-primary ${
+        prevWeight && !weight
+          ? "border-primary/60 placeholder:font-semibold placeholder:text-primary"
+          : "border-input"
+      }`}
+    />
+  );
+}
+
 function RepsInput({
   set,
   onChange,
@@ -706,6 +831,7 @@ function RepsInput({
   const [draft, setDraft] = useState(display);
   const [focused, setFocused] = useState(false);
   useEffect(() => {
+    // Nie nadpisuj tego, co użytkownik właśnie pisze (sync / re-render)
     if (!focused) setDraft(display);
   }, [display, focused]);
   const prev = set.prevTimeSec
