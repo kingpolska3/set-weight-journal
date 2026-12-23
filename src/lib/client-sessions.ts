@@ -113,6 +113,41 @@ export function hasClientSessionDraft(
   return Boolean(loadClientSessionDraft(planId, opts));
 }
 
+/**
+ * Wersja robocza „na żywo” jest świeża tylko w tym samym dniu kalendarzowym.
+ * Stare drafty (np. z poprzedniego tygodnia) nie powinny blokować nowego Startu.
+ * Edycja historii (sessionId) – zawsze uznajemy za świeżą, jeśli istnieje.
+ */
+export function isClientSessionDraftFresh(
+  draft: ClientSession,
+  opts?: { sessionId?: string | null },
+): boolean {
+  if (opts?.sessionId) return true;
+  const today = todayISO();
+  if (draft.date === today) return true;
+  // draft bez daty – sprawdź updatedAt (max 12 h)
+  if (!draft.date && draft.updatedAt) {
+    const age = Date.now() - new Date(draft.updatedAt).getTime();
+    return Number.isFinite(age) && age >= 0 && age < 12 * 60 * 60 * 1000;
+  }
+  return false;
+}
+
+/** Wczytaj draft tylko gdy jest świeży (albo to edycja sesji). */
+export function loadFreshClientSessionDraft(
+  planId: string,
+  opts?: { dayId?: string | null; sessionId?: string | null },
+): ClientSession | null {
+  const d = loadClientSessionDraft(planId, opts);
+  if (!d) return null;
+  if (!isClientSessionDraftFresh(d, { sessionId: opts?.sessionId })) {
+    // posprzątaj zaległy draft, żeby nie wracał przy kolejnym starcie
+    clearClientSessionDraft(planId, opts);
+    return null;
+  }
+  return d;
+}
+
 
 
 type Loose = {
