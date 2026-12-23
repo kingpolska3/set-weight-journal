@@ -116,6 +116,8 @@ function BookingsPage() {
   const [selectedTrainerId, setSelectedTrainerId] = useState<string>("");
   const [selectedDate, setSelectedDate] = useState<string>("");
   const [note, setNote] = useState("");
+  const [declineTargetId, setDeclineTargetId] = useState<string | null>(null);
+  const [declineReason, setDeclineReason] = useState("");
   const [selectedLocation, setSelectedLocation] = useState("");
   /** Wybrany slot (minuty) – potwierdzenie przed wysłaniem rezerwacji */
   const [selectedStartMin, setSelectedStartMin] = useState<number | null>(null);
@@ -338,13 +340,25 @@ function BookingsPage() {
     }
   };
 
-  const onDecline = async (id: string) => {
+  const onDecline = async (id: string, reason?: string) => {
     if (!user || !trainerUnlocked) return;
-    const b = declineBooking(id, user.id);
+    const text = (reason ?? declineReason).trim();
+    if (!text) {
+      toast.error("Podaj powód odrzucenia – zobaczy go osoba, która rezerwowała termin");
+      return;
+    }
+    const b = declineBooking(id, user.id, text);
     if (b) {
-      try { await pushBookingToCloud(b, user.id); }
-      catch { refresh(); toast.error("Nie zapisano zmiany rezerwacji."); return; }
+      try {
+        await pushBookingToCloud(b, user.id);
+      } catch {
+        refresh();
+        toast.error("Nie zapisano zmiany rezerwacji.");
+        return;
+      }
       toast.message(`Odrzucono termin dla ${b.clientName}`);
+      setDeclineTargetId(null);
+      setDeclineReason("");
       refresh();
     }
   };
@@ -831,24 +845,62 @@ function BookingsPage() {
                           {minutesToLabel(b.startMin)}–{minutesToLabel(b.endMin)}
                         </p>
                         {b.note ? (
-                          <p className="text-xs text-muted-foreground">Notatka: {b.note}</p>
+                          <p className="text-xs text-muted-foreground">Notatka klienta: {b.note}</p>
                         ) : null}
-                        <div className="flex gap-2">
-                          <button
-                            type="button"
-                            onClick={() => onConfirm(b.id)}
-                            className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl bg-primary py-2 text-xs font-semibold text-primary-foreground"
-                          >
-                            <Check className="h-3.5 w-3.5" /> Potwierdź
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => onDecline(b.id)}
-                            className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl border border-border py-2 text-xs font-medium text-foreground"
-                          >
-                            <X className="h-3.5 w-3.5" /> Odrzuć
-                          </button>
-                        </div>
+                        {declineTargetId === b.id ? (
+                          <div className="space-y-2 rounded-xl border border-border bg-secondary/40 p-2.5">
+                            <p className="text-[11px] font-medium text-muted-foreground">
+                              Powód odrzucenia (widoczny dla klienta)
+                            </p>
+                            <textarea
+                              value={declineReason}
+                              onChange={(e) => setDeclineReason(e.target.value)}
+                              rows={2}
+                              maxLength={280}
+                              placeholder="Np. wypadła wizyta, kolizja terminu, choroba…"
+                              className="w-full resize-none rounded-lg border border-input bg-background px-2.5 py-2 text-xs text-foreground outline-none focus:border-primary"
+                            />
+                            <div className="flex gap-2">
+                              <button
+                                type="button"
+                                onClick={() => void onDecline(b.id)}
+                                className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl border border-danger/40 bg-danger/10 py-2 text-xs font-semibold text-danger"
+                              >
+                                <X className="h-3.5 w-3.5" /> Potwierdź odrzucenie
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setDeclineTargetId(null);
+                                  setDeclineReason("");
+                                }}
+                                className="inline-flex items-center justify-center rounded-xl border border-border px-3 py-2 text-xs font-medium text-muted-foreground"
+                              >
+                                Anuluj
+                              </button>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="flex gap-2">
+                            <button
+                              type="button"
+                              onClick={() => onConfirm(b.id)}
+                              className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl bg-primary py-2 text-xs font-semibold text-primary-foreground"
+                            >
+                              <Check className="h-3.5 w-3.5" /> Potwierdź
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setDeclineTargetId(b.id);
+                                setDeclineReason("");
+                              }}
+                              className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl border border-border py-2 text-xs font-medium text-foreground"
+                            >
+                              <X className="h-3.5 w-3.5" /> Odrzuć
+                            </button>
+                          </div>
+                        )}
                       </div>
                     ))}
                   </div>
@@ -1194,7 +1246,17 @@ function BookingCard({
           </p>
         </div>
       </div>
-      {b.note ? <p className="text-xs text-muted-foreground">„{b.note}”</p> : null}
+      {b.note ? <p className="text-xs text-muted-foreground">Notatka: „{b.note}”</p> : null}
+      {b.status === "declined" && b.declineReason ? (
+        <div className="rounded-xl border border-[#D9926F]/40 bg-[#D9926F]/10 px-3 py-2">
+          <p className="text-[10px] font-semibold uppercase tracking-wide text-[#D9926F]">
+            Powód odrzucenia
+          </p>
+          <p className="mt-0.5 text-xs text-foreground">{b.declineReason}</p>
+        </div>
+      ) : b.status === "declined" ? (
+        <p className="text-xs text-muted-foreground">Termin odrzucony przez trenera.</p>
+      ) : null}
       <div className="flex flex-wrap gap-2">
         {(b.status === "confirmed" || b.status === "pending") && (
           <>
