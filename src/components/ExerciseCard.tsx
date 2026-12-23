@@ -504,92 +504,46 @@ export function ExerciseCard({
       </div>
 
       <div className="mt-3 space-y-2 rounded-2xl border border-border bg-secondary/40 p-3">
-        {progress ? (
-          <>
-            <p className="text-[11px] font-medium text-muted-foreground">
-              Progres serii względem {shortDatePL(progress.prevDate)}
-            </p>
-            <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
-              <MetricPill
-                label="Powtórzenia"
-                value={String(totalReps(exercise.sets))}
-                pct={progress.repsPct}
-              />
-              <MetricPill
-                label="Objętość"
-                value={`${volume(exercise.sets, exercise.name).toFixed(0)} kg`}
-                pct={progress.volumePct}
-              />
-              <MetricPill
-                label="Estym. 1RM"
-                value={`${e1rm.toFixed(1)} kg`}
-                pct={progress.e1rmPct}
-              />
-              <span className="inline-flex w-fit items-center gap-1.5 rounded-full border border-border/80 bg-secondary px-2.5 py-1">
-                <span className="text-[11px] text-muted-foreground">Zakres</span>
-                <input
-                  value={rangeValue}
-                  onChange={(e) => update({ coachRange: e.target.value })}
-                  className="w-14 rounded-md border border-border bg-secondary px-1.5 py-0.5 text-center text-[11px] font-semibold tabular-nums text-primary outline-none focus:border-primary"
-                  placeholder={autoRange}
-                  maxLength={12}
-                  aria-label="Zakres powtórzeń"
-                  title={`Zakres dla „${profile.kind}”: ${autoRange}${
-                    (exercise.coachRange || "").trim() && !isAutoRepRange(exercise.coachRange)
-                      ? " (z planu / własny)"
-                      : " (auto)"
-                  }`}
-                />
-              </span>
-            </div>
-          </>
-        ) : (
-          <>
-            <p className="text-[11px] text-muted-foreground">
-              {previousSession
-                ? `Wpisz serie, żeby zobaczyć progres względem ${shortDatePL(previousSession.date)}`
-                : "Pierwszy zapis tego ćwiczenia – progres pojawi się następnym razem"}
-            </p>
-            <div className="flex flex-col gap-1.5">
-              <span className="inline-flex w-fit items-center gap-1.5 rounded-full border border-border/80 bg-secondary px-2.5 py-1 text-[11px] tabular-nums">
-                <span className="text-muted-foreground">Objętość</span>
-                <span className="font-semibold text-foreground">
-                  {volume(exercise.sets, exercise.name).toFixed(1)} kg
-                </span>
-              </span>
-              <span className="inline-flex w-fit items-center gap-1.5 rounded-full border border-border/80 bg-secondary px-2.5 py-1 text-[11px] tabular-nums">
-                <span className="text-muted-foreground">Powtórzenia</span>
-                <span className="font-semibold text-foreground">{totalReps(exercise.sets)}</span>
-              </span>
-              <span className="inline-flex w-fit items-center gap-1.5 rounded-full border border-border/80 bg-secondary px-2.5 py-1 text-[11px] tabular-nums">
-                <span className="text-muted-foreground">Estym. 1RM</span>
-                <span className="font-semibold text-foreground">{e1rm.toFixed(1)} kg</span>
-                {prevE1rm > 0 ? (
-                  <span className={e1rm >= prevE1rm ? "text-success" : "text-danger"}>
-                    ({e1rm >= prevE1rm ? "+" : ""}
-                    {(e1rm - prevE1rm).toFixed(1)} kg)
-                  </span>
-                ) : null}
-              </span>
-              <span className="inline-flex w-fit items-center gap-1.5 rounded-full border border-border/80 bg-secondary px-2.5 py-1">
-                <span className="text-[11px] text-muted-foreground">Zakres</span>
-                <input
-                  value={rangeValue}
-                  onChange={(e) => update({ coachRange: e.target.value })}
-                  className="w-14 rounded-md border border-border bg-secondary px-1.5 py-0.5 text-center text-[11px] font-semibold tabular-nums text-primary outline-none focus:border-primary"
-                  placeholder={autoRange}
-                  maxLength={12}
-                  aria-label="Zakres powtórzeń"
-                  title={`Zakres dla „${profile.kind}”: ${autoRange}${
-                    (exercise.coachRange || "").trim() && !isAutoRepRange(exercise.coachRange)
-                      ? " (z planu / własny)"
-                      : " (auto)"
-                  }`}
-                />
-              </span>
-            </div>
-          </>
-        )}
+        <p className="text-[11px] font-medium text-muted-foreground">
+          {progress
+            ? `Progres serii względem ${shortDatePL(progress.prevDate)}`
+            : previousSession
+              ? `Wpisz serie, żeby zobaczyć progres względem ${shortDatePL(previousSession.date)}`
+              : "Pierwszy zapis tego ćwiczenia – progres pojawi się następnym razem"}
+        </p>
+        <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+          <MetricPill
+            label="Powtórzenia"
+            value={String(totalReps(exercise.sets))}
+            pct={progress?.repsPct ?? null}
+          />
+          <MetricPill
+            label="Objętość"
+            value={`${volume(exercise.sets, exercise.name).toFixed(0)} kg`}
+            pct={progress?.volumePct ?? null}
+          />
+          <MetricPill
+            label="Estym. 1RM"
+            value={`${e1rm.toFixed(1)} kg`}
+            pct={progress?.e1rmPct ?? null}
+          />
+          <span className="inline-flex w-fit items-center gap-1.5 rounded-full border border-border/80 bg-secondary px-2.5 py-1.5">
+            <span className="text-[11px] text-muted-foreground">Zakres</span>
+            <input
+              value={rangeValue}
+              onChange={(e) => update({ coachRange: e.target.value })}
+              className="w-14 rounded-md border border-border bg-secondary px-1.5 py-0.5 text-center text-[11px] font-semibold tabular-nums text-primary outline-none focus:border-primary"
+              placeholder={autoRange}
+              maxLength={12}
+              aria-label="Zakres powtórzeń"
+              title={`Zakres dla „${profile.kind}”: ${autoRange}${
+                (exercise.coachRange || "").trim() && !isAutoRepRange(exercise.coachRange)
+                  ? " (z planu / własny)"
+                  : " (auto)"
+              }`}
+            />
+          </span>
+        </div>
       </div>
 
       {/* SEKCJA: NA DZISIEJSZY TRENING — można wyłączyć w Narzędziach */}
