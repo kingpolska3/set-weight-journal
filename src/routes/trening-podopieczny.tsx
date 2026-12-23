@@ -16,6 +16,7 @@ import {
   clientSessionAsSession,
   saveClientSessionDraft,
   loadClientSessionDraft,
+  loadFreshClientSessionDraft,
   clearClientSessionDraft,
   type ClientSession,
 } from "@/lib/client-sessions";
@@ -197,7 +198,7 @@ function CoachWorkoutPage() {
           if (sessionId) {
             const existing = clientSessions.find((s) => s.id === sessionId);
             if (existing) {
-              const savedDraft = loadClientSessionDraft(found.id, {
+              const savedDraft = loadFreshClientSessionDraft(found.id, {
                 sessionId: existing.id,
               });
               if (savedDraft) {
@@ -223,12 +224,28 @@ function CoachWorkoutPage() {
             // Start: zawsze buduj z AKTUALNEGO dnia planu, nigdy ze starej sesji
             const useDayId = snapshotDayId || dayId;
             const day = found.data.days.find((d) => d.id === useDayId);
-            const savedDraft = loadClientSessionDraft(found.id, {
-              dayId: snapshotDayId || dayId || null,
-            });
+            const forceFresh =
+              typeof window !== "undefined" &&
+              new URLSearchParams(window.location.search).get("fresh") === "1";
+            if (forceFresh) {
+              clearClientSessionDraft(found.id, {
+                dayId: snapshotDayId || dayId || null,
+              });
+              try {
+                const u = new URL(window.location.href);
+                u.searchParams.delete("fresh");
+                window.history.replaceState(null, "", u.pathname + u.search);
+              } catch { /* ignore */ }
+            }
+            const savedDraft = forceFresh
+              ? null
+              : loadFreshClientSessionDraft(found.id, {
+                  dayId: snapshotDayId || dayId || null,
+                });
             if (savedDraft && !sessionId) {
               setSession(savedDraft);
-              toast.message("Przywrócono wersję roboczą — możesz kontynuować trening");
+              setDraftSavedAt(savedDraft.updatedAt || new Date().toISOString());
+              toast.message("Przywrócono dzisiejszą wersję roboczą — możesz kontynuować");
             } else {
               const draft = day
                 ? planDayToClientSession(found.id, found.data, day)
@@ -248,10 +265,24 @@ function CoachWorkoutPage() {
           } else {
             // Wolny trening
             {
-              const savedDraft = loadClientSessionDraft(found.id, { dayId: null });
+              const forceFreshFree =
+                typeof window !== "undefined" &&
+                new URLSearchParams(window.location.search).get("fresh") === "1";
+              if (forceFreshFree) {
+                clearClientSessionDraft(found.id, { dayId: null });
+                try {
+                  const u = new URL(window.location.href);
+                  u.searchParams.delete("fresh");
+                  window.history.replaceState(null, "", u.pathname + u.search);
+                } catch { /* ignore */ }
+              }
+              const savedDraft = forceFreshFree
+                ? null
+                : loadFreshClientSessionDraft(found.id, { dayId: null });
               if (savedDraft) {
                 setSession(savedDraft);
-                toast.message("Przywrócono wersję roboczą — możesz kontynuować trening");
+                setDraftSavedAt(savedDraft.updatedAt || new Date().toISOString());
+                toast.message("Przywrócono dzisiejszą wersję roboczą — możesz kontynuować");
               } else {
                 const draft = emptyClientSession(found.id, found.data);
                 const histSessions = clientSessions.map(clientSessionAsSession);
@@ -330,7 +361,7 @@ function CoachWorkoutPage() {
   };
 
   const finish = async () => {
-    if (!session || !planId) return;
+    if (!session) return;
     setSaving(true);
     try {
       const done: ClientSession = {
@@ -425,13 +456,47 @@ function CoachWorkoutPage() {
           <p className="mt-2 text-xs tabular-nums text-muted-foreground">
             {Math.round(totalVolume).toLocaleString("pl-PL")} kg · {session.exercises.length} ćw.
           </p>
-          <p className="mt-2 rounded-xl border border-primary/30 bg-primary/10 px-3 py-2 text-[11px] text-primary">
-            Wersja robocza zapisuje się automatycznie. Możesz wyjść i wrócić do tego samego
-            Startu — dane (serie, ciężary, notatka) zostaną przywrócone.
-            {draftSavedAt
-              ? ` Ostatni zapis: ${new Date(draftSavedAt).toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}.`
-              : ""}
-          </p>
+          <div className="mt-2 space-y-2 rounded-xl border border-primary/30 bg-primary/10 px-3 py-2 text-[11px] text-primary">
+            <p>
+              Wersja robocza z <strong>dzisiejszego dnia</strong> zapisuje się automatycznie.
+              Możesz wyjść i wrócić do tego samego Startu — dane wrócą. Robocze z
+              poprzednich dni są usuwane przy nowym starcie.
+              {draftSavedAt
+                ? ` Ostatni zapis: ${new Date(draftSavedAt).toLocaleTimeString("pl-PL", {
+                    hour: "2-digit",
+                    minute: "2-digit",
+                    second: "2-digit",
+                  })}.`
+                : ""}
+            </p>
+            {!sessionId ? (
+              <button
+                type="button"
+                className="rounded-lg border border-primary/40 bg-background/40 px-2.5 py-1 text-[11px] font-semibold text-primary hover:bg-background/70"
+                onClick={() => {
+                  if (!session || !planId) return;
+                  if (
+                    !window.confirm(
+                      "Odrzucić wersję roboczą i zacząć trening od nowa z planu? Wpisy w seriach znikną.",
+                    )
+                  ) {
+                    return;
+                  }
+                  clearClientSessionDraft(planId, {
+                    dayId: dayId || session.dayId || null,
+                    sessionId: null,
+                  });
+                  setDraftSavedAt(null);
+                  // przebuduj z planu – najprościej: przeładuj stronę bez draftu
+                  const params = new URLSearchParams(window.location.search);
+                  params.set("fresh", "1");
+                  window.location.search = params.toString();
+                }}
+              >
+                Odrzuć roboczą · zacznij od nowa
+              </button>
+            ) : null}
+          </div>
         </div>
       </header>
 
