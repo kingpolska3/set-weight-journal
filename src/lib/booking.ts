@@ -72,6 +72,8 @@ export type Booking = {
   status: BookingStatus;
   note?: string;
   location?: string;
+  /** Powód odrzucenia podany przez trenera (widoczny dla klienta) */
+  declineReason?: string;
   createdAt: string;
   updatedAt: string;
   /** Czy wysłano przypomnienie dzień przed */
@@ -504,11 +506,21 @@ export function confirmBooking(id: string, actorId?: string | null): Booking | n
 }
 
 /** Tylko trener rezerwacji może odrzucić. */
-export function declineBooking(id: string, actorId?: string | null): Booking | null {
+export function declineBooking(
+  id: string,
+  actorId?: string | null,
+  reason?: string,
+): Booking | null {
   const b = loadAllBookings().find((x) => x.id === id);
   if (!b || b.status !== "pending") return null;
   if (actorId && b.trainerId !== actorId) return null;
-  return { ...b, status: "declined", updatedAt: new Date().toISOString() };
+  const declineReason = reason?.trim() || undefined;
+  return {
+    ...b,
+    status: "declined",
+    declineReason,
+    updatedAt: new Date().toISOString(),
+  };
 }
 
 export function deleteBooking(id: string): boolean {
