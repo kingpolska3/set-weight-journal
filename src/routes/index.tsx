@@ -121,9 +121,25 @@ function Index() {
   const [sendingReport, setSendingReport] = useState(false);
 
   useEffect(() => {
-    const cleanStart = new URLSearchParams(window.location.search).get("nowy") === "1";
-    if (cleanStart) window.history.replaceState(null, "", window.location.pathname);
+    const params = new URLSearchParams(window.location.search);
+    const cleanStart = params.get("nowy") === "1";
+    const dateParam = params.get("date");
+    if (cleanStart || dateParam) {
+      params.delete("nowy");
+      params.delete("date");
+      const q = params.toString();
+      window.history.replaceState(null, "", window.location.pathname + (q ? `?${q}` : ""));
+    }
     ensureFreshStart();
+    try {
+      const focus = dateParam || sessionStorage.getItem("training-focus-date");
+      if (focus && /^\d{4}-\d{2}-\d{2}$/.test(focus)) {
+        setDate(focus);
+        sessionStorage.removeItem("training-focus-date");
+      }
+    } catch {
+      /* ignore */
+    }
     setSessions(loadSessions());
     setPlan(loadPlan());
     setReceivedPlans(loadReceivedPlans());
