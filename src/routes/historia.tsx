@@ -153,8 +153,9 @@ function HistoryPage() {
 
   const history = useMemo(() => {
     if (!selected) return [];
-    return exerciseHistory(sessions, selected, { includeAll: true }).filter((h) =>
-      inRange(h.date, dni),
+    const today = todayISO();
+    return exerciseHistory(sessions, selected, { includeAll: true }).filter(
+      (h) => h.date <= today && inRange(h.date, dni),
     );
   }, [sessions, selected, dni]);
 
@@ -187,7 +188,9 @@ function HistoryPage() {
 
   const sessionList = useMemo(() => {
     const q = sessionQuery.trim().toLowerCase();
+    const today = todayISO();
     return sessions
+      .filter((s) => s.date <= today)
       .filter((s) => inRange(s.date, dni))
       .filter((s) => {
         if (!q) return true;
@@ -407,12 +410,17 @@ function HistoryPage() {
                 <Box label="Rekord ciężaru" value={`${stats.bestTop} kg`} />
                 <Box label="Rekord 1RM" value={`${stats.bestE1rm.toFixed(1)} kg`} />
                 <Box label="Najlepsza obj." value={`${Math.round(stats.bestVol)} kg`} />
-                <Box label="Wystąpień" value={String(stats.count)} />
+                <Box
+                  label="Występuje w"
+                  value={`${stats.count} ${
+                    stats.count === 1 ? "treningu" : "treningach"
+                  }`}
+                />
               </div>
             ) : null}
           </section>
 
-          {selected && filteredHistory.length > 0 ? (
+          {selected && filteredHistory.length >= 2 ? (
             <section className="mx-auto max-w-2xl px-4 pb-2">
               <div className="rounded-2xl border border-border bg-card p-3">
                 <ExerciseChart history={filteredHistory} />
