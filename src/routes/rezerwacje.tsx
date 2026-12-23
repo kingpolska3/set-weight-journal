@@ -117,6 +117,8 @@ function BookingsPage() {
   const [selectedDate, setSelectedDate] = useState<string>("");
   const [note, setNote] = useState("");
   const [selectedLocation, setSelectedLocation] = useState("");
+  /** Wybrany slot (minuty) – potwierdzenie przed wysłaniem rezerwacji */
+  const [selectedStartMin, setSelectedStartMin] = useState<number | null>(null);
 
   // wykluczenia dat (urlop / wyjazd) – formularz w zakładce Dostępność
   const [overrideFrom, setOverrideFrom] = useState("");
@@ -318,6 +320,9 @@ function BookingsPage() {
     catch { deleteBooking(res.booking.id); refresh(); toast.error("Nie wysłano rezerwacji. Sprawdź połączenie."); return; }
     toast.success("Wysłano prośbę o rezerwację – czekaj na potwierdzenie trenera");
     setNote("");
+    setSelectedStartMin(null);
+    setSelectedDate("");
+    setBookStep(1);
     refresh();
     setTab("mine");
   };
@@ -475,6 +480,7 @@ function BookingsPage() {
                         setSelectedTrainerId(t.trainerId);
                         setSelectedDate("");
                         setSelectedLocation("");
+                        setSelectedStartMin(null);
                         setBookStep(2);
                       }}
                       className={`rounded-full px-3 py-1.5 text-sm ${
@@ -499,7 +505,7 @@ function BookingsPage() {
               <>
                 <div className="rounded-2xl border border-border bg-card p-4 space-y-2">
                   <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-                    Wybrany trener (krok 1)
+                    Krok 1 · Wybrany trener
                   </p>
                   <p className="text-sm font-semibold text-foreground">
                     {selectedTrainer.trainerName}
@@ -524,16 +530,6 @@ function BookingsPage() {
                       </>
                     ) : null}
                   </p>
-                  {formatWeeklyAvailability(selectedTrainer) ? (
-                    <p className="text-[11px] leading-snug text-muted-foreground">
-                      <span className="font-medium text-foreground">Dostępność: </span>
-                      {formatWeeklyAvailability(selectedTrainer)}
-                    </p>
-                  ) : (
-                    <p className="text-[11px] text-muted-foreground">
-                      Brak ustawionych godzin w tygodniu — trener musi uzupełnić dostępność.
-                    </p>
-                  )}
                   <p className="text-[11px] text-muted-foreground">
                     Rezerwacja min. {selectedTrainer.minNoticeHours} h przed · do{" "}
                     {selectedTrainer.bookAheadDays} dni do przodu
@@ -603,6 +599,7 @@ function BookingsPage() {
                               onClick={() => {
                                 if (needLoc) return;
                                 setSelectedDate(d.date);
+                                setSelectedStartMin(null);
                                 if (!d.blocked) setBookStep(3);
                               }}
                               title={
@@ -680,10 +677,14 @@ function BookingsPage() {
                             key={s.startMin}
                             type="button"
                             disabled={needLoc}
-                            onClick={() => requestSlot(s.startMin)}
-                            className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-secondary px-3 py-2 text-sm font-medium text-foreground hover:border-primary disabled:opacity-40 disabled:pointer-events-none"
+                            onClick={() => setSelectedStartMin(s.startMin)}
+                            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-sm font-medium disabled:opacity-40 disabled:pointer-events-none ${
+                              selectedStartMin === s.startMin
+                                ? "border-primary bg-primary text-primary-foreground"
+                                : "border-border bg-secondary text-foreground hover:border-primary"
+                            }`}
                           >
-                            <Clock className="h-3.5 w-3.5 text-primary" />
+                            <Clock className="h-3.5 w-3.5" />
                             {s.label}
                           </button>
                           );
@@ -699,6 +700,70 @@ function BookingsPage() {
                         className="mt-1 w-full rounded-xl border border-input bg-secondary px-3 py-2 text-sm outline-none focus:border-primary"
                       />
                     </label>
+
+                    {selectedStartMin !== null ? (
+                      <div className="mt-3 space-y-3 rounded-xl border border-primary/40 bg-primary/10 p-3">
+                        <p className="text-[11px] font-semibold uppercase tracking-wide text-primary">
+                          Potwierdzenie rezerwacji
+                        </p>
+                        <ul className="space-y-1 text-sm text-foreground">
+                          <li>
+                            <span className="text-muted-foreground">Trener: </span>
+                            <strong>{selectedTrainer.trainerName}</strong>
+                          </li>
+                          <li>
+                            <span className="text-muted-foreground">Miejsce: </span>
+                            <strong>
+                              {selectedLocation ||
+                                activeLocations(selectedTrainer)[0] ||
+                                selectedTrainer.location ||
+                                "—"}
+                            </strong>
+                          </li>
+                          <li>
+                            <span className="text-muted-foreground">Termin: </span>
+                            <strong>
+                              {weekdayPL(selectedDate)} {formatDatePL(selectedDate)} ·{" "}
+                              {minutesToLabel(selectedStartMin)}–
+                              {minutesToLabel(selectedStartMin + selectedTrainer.sessionMinutes)}
+                            </strong>
+                          </li>
+                          <li>
+                            <span className="text-muted-foreground">Czas sesji: </span>
+                            <strong>{selectedTrainer.sessionMinutes} min</strong>
+                          </li>
+                          {note.trim() ? (
+                            <li>
+                              <span className="text-muted-foreground">Notatka: </span>
+                              {note.trim()}
+                            </li>
+                          ) : null}
+                        </ul>
+                        <p className="text-[11px] text-muted-foreground">
+                          Czy te dane są poprawne? Po potwierdzeniu prośba trafi do trenera.
+                        </p>
+                        <div className="flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            onClick={() => void requestSlot(selectedStartMin)}
+                            className="rounded-xl bg-primary px-4 py-2.5 text-xs font-semibold text-primary-foreground"
+                          >
+                            Tak, zarezerwuj ten termin
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setSelectedStartMin(null)}
+                            className="rounded-xl bg-secondary px-4 py-2.5 text-xs font-semibold text-muted-foreground"
+                          >
+                            Zmień godzinę
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <p className="mt-2 text-[11px] text-muted-foreground">
+                        Wybierz godzinę powyżej, a potem potwierdź rezerwację.
+                      </p>
+                    )}
                   </div>
                 ) : null}
               </>
