@@ -275,7 +275,14 @@ export async function syncTrainerPlansFromCloud(userId: string): Promise<PlanRow
  */
 export async function publishPlanUpdate(id: string, data: Client): Promise<void> {
   await savePlanData(id, data);
-  const snapshot = { id: data.id, name: data.name, days: data.days };
+  // Pełny snapshot – trainingDays + days z weekdayami, żeby podopieczny mógł złożyć rozkład
+  const snapshot = {
+    id: data.id,
+    name: data.name,
+    days: data.days,
+    trainingDays: data.trainingDays || [],
+    goal: data.goal || "",
+  };
   const now = new Date().toISOString();
   const { error } = await db
     .from("trainer_plans")
