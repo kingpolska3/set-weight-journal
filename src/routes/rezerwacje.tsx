@@ -81,6 +81,25 @@ const DOW_LABELS: { v: DayOfWeek; l: string }[] = [
   { v: 0, l: "Nd" },
 ];
 
+
+const DOW_SHORT = ["Nd", "Pon", "Wt", "Śr", "Czw", "Pt", "Sob"] as const;
+
+/** Czytelne godziny dostępności trenera (np. „Pon 08:00–12:00 · Śr 16:00–20:00”). */
+function formatWeeklyAvailability(a: {
+  weekly: { dayOfWeek: number; startMin: number; endMin: number }[];
+}): string {
+  const byDay = new Map<number, string[]>();
+  for (const w of a.weekly || []) {
+    const list = byDay.get(w.dayOfWeek) || [];
+    list.push(`${minutesToLabel(w.startMin)}–${minutesToLabel(w.endMin)}`);
+    byDay.set(w.dayOfWeek, list);
+  }
+  return [...byDay.entries()]
+    .sort((x, y) => x[0] - y[0])
+    .map(([d, times]) => `${DOW_SHORT[d] ?? d} ${times.join(", ")}`)
+    .join(" · ");
+}
+
 function BookingsPage() {
   const { user, loading } = useAuth();
   const { isTrainer: trainerUnlocked } = useTrainerAccess(user?.id);
@@ -184,6 +203,24 @@ function BookingsPage() {
     () => trainers.find((t) => t.trainerId === selectedTrainerId) ?? null,
     [trainers, selectedTrainerId],
   );
+
+
+  // Jedna siłownia → od razu zaznacz; wiele → wymuś wybór ręczny
+  useEffect(() => {
+    if (!selectedTrainer) {
+      setSelectedLocation("");
+      return;
+    }
+    const locs = activeLocations(selectedTrainer);
+    if (locs.length === 1) {
+      setSelectedLocation(locs[0]!);
+    } else if (locs.length === 0) {
+      setSelectedLocation("");
+    } else if (selectedLocation && !locs.includes(selectedLocation)) {
+      setSelectedLocation("");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- tylko przy zmianie trenera / listy lokalizacji
+  }, [selectedTrainerId, selectedTrainer]);
 
   const dayOptions = useMemo(
     () => (selectedTrainer ? getBookingDayOptions(selectedTrainer) : []),
@@ -461,9 +498,20 @@ function BookingsPage() {
             {selectedTrainer && bookStep >= 2 ? (
               <>
                 <div className="rounded-2xl border border-border bg-card p-4 space-y-2">
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                    Wybrany trener (krok 1)
+                  </p>
+                  <p className="text-sm font-semibold text-foreground">
+                    {selectedTrainer.trainerName}
+                  </p>
                   <p className="text-sm text-foreground">
                     Sesja <strong>{selectedTrainer.sessionMinutes} min</strong>
-                    {activeLocations(selectedTrainer).length > 0 ? (
+                    {selectedLocation ? (
+                      <>
+                        {" "}
+                        · <MapPin className="inline h-3.5 w-3.5" /> {selectedLocation}
+                      </>
+                    ) : activeLocations(selectedTrainer).length > 0 ? (
                       <>
                         {" "}
                         · <MapPin className="inline h-3.5 w-3.5" />{" "}
@@ -476,6 +524,16 @@ function BookingsPage() {
                       </>
                     ) : null}
                   </p>
+                  {formatWeeklyAvailability(selectedTrainer) ? (
+                    <p className="text-[11px] leading-snug text-muted-foreground">
+                      <span className="font-medium text-foreground">Dostępność: </span>
+                      {formatWeeklyAvailability(selectedTrainer)}
+                    </p>
+                  ) : (
+                    <p className="text-[11px] text-muted-foreground">
+                      Brak ustawionych godzin w tygodniu — trener musi uzupełnić dostępność.
+                    </p>
+                  )}
                   <p className="text-[11px] text-muted-foreground">
                     Rezerwacja min. {selectedTrainer.minNoticeHours} h przed · do{" "}
                     {selectedTrainer.bookAheadDays} dni do przodu
@@ -491,15 +549,19 @@ function BookingsPage() {
                     <div className="space-y-2">
                       <p className="text-xs font-medium text-foreground">1. Siłownia / miejsce</p>
                       <p className="text-[11px] text-muted-foreground">
-                        Najpierw wybierz miejsce. Godziny są wspólne dla wszystkich lokalizacji – trener
-                        nie może mieć dwóch treningów o tej samej porze na różnych siłowniach.
+                        {activeLocations(selectedTrainer).length === 1
+                          ? "Jedyna lokalizacja tego trenera — wybrana automatycznie."
+                          : "Najpierw wybierz siłownię, potem dzień. Godziny są wspólne dla wszystkich lokalizacji — trener nie może mieć dwóch treningów o tej samej porze na różnych siłowniach."}
                       </p>
                       <div className="flex flex-wrap gap-2">
                         {activeLocations(selectedTrainer).map((loc) => (
                           <button
                             key={loc}
                             type="button"
-                            onClick={() => setSelectedLocation(loc)}
+                            onClick={() => {
+                              setSelectedLocation(loc);
+                              setSelectedDate("");
+                            }}
                             className={`rounded-full px-3 py-1.5 text-xs font-medium ${
                               selectedLocation === loc
                                 ? "bg-primary text-primary-foreground"
@@ -507,6 +569,7 @@ function BookingsPage() {
                             }`}
                           >
                             {loc}
+                            {activeLocations(selectedTrainer).length === 1 ? " ✓" : ""}
                           </button>
                         ))}
                       </div>
