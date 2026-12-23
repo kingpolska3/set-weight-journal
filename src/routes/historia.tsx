@@ -202,18 +202,6 @@ function HistoryPage() {
       .sort((a, b) => (a.date < b.date ? 1 : -1));
   }, [sessions, dni, sessionQuery, onlyPr, plan]);
 
-  const freq = useMemo(() => {
-    const normal = sessions.filter(
-      (s) => inRange(s.date, dni === 0 ? 30 : dni === -1 ? 30 : dni) && isNormalTrainingSession(s) && sessionVolume(s) > 0,
-    );
-    const days = dni === 0 ? 30 : dni === -1 ? new Date().getDate() : dni;
-    const weeks = Math.max(1, days / 7);
-    return {
-      count: normal.length,
-      perWeek: normal.length / weeks,
-    };
-  }, [sessions, dni]);
-
   const toggleDay = (date: string) => {
     setCollapsedDays((prev) => {
       const next = new Set(prev);
@@ -354,9 +342,6 @@ function HistoryPage() {
               />
               Tylko z PR
             </label>
-            <span className="text-[11px] tabular-nums text-muted-foreground">
-              ~{freq.perWeek.toFixed(1)} treningów / tydz. · {freq.count} w okresie
-            </span>
           </div>
         </div>
       </header>
@@ -540,10 +525,16 @@ function HistoryPage() {
               const collapsed = !collapsedSessions.has(s.date); // domyślnie zwinięte
               const vol = sessionVolume(s);
               const label = planForDate(s.date, plan);
-              const prev = previousSameTypeSession(sessions, s.date, plan);
+              const isEmptyOrRest = Boolean(s.rest) || vol <= 0;
+              const prev = !isEmptyOrRest
+                ? previousSameTypeSession(sessions, s.date, plan)
+                : null;
               const prevVol = prev ? sessionVolume(prev) : 0;
+              // Δ tylko gdy obie sesje mają realną objętość (unikamy −100% na pustych / rest)
               const deltaPct =
-                prevVol > 0 ? ((vol - prevVol) / prevVol) * 100 : null;
+                !isEmptyOrRest && prevVol > 0
+                  ? ((vol - prevVol) / prevVol) * 100
+                  : null;
               const hasPr = sessionHasPr(sessions, s);
               const exCount = s.exercises.filter((e) => e.name.trim()).length;
 
