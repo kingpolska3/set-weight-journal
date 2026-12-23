@@ -37,6 +37,31 @@ export const WEEKDAY_TO_JS: Record<string, number> = {
   Sob: 6,
 };
 
+/** Wyciąga klucz dnia (Pon…Nd) z weekday lub nazwy dnia planu. */
+export function inferWeekdayKey(day: { weekday?: string; name?: string }): string | null {
+  const wd = (day.weekday || "").trim();
+  if (wd && wd in WEEKDAY_TO_JS) return wd;
+  // np. "Śr" lub "Środa" w polu weekday
+  for (const key of Object.keys(WEEKDAY_TO_JS)) {
+    if (wd === key || wd.startsWith(key)) return key;
+  }
+  const raw = `${wd} ${day.name || ""}`.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
+  const pairs: [RegExp, string][] = [
+    [/niedziel|\bnd\b|sunday/, "Nd"],
+    [/poniedzial|\bpon\b|monday/, "Pon"],
+    [/wtorek|\bwt\b|tuesday/, "Wt"],
+    [/srod|\bsr\b|wednesday/, "Śr"],
+    [/czwart|\bczw\b|thursday/, "Czw"],
+    [/piatek|\bpt\b|friday/, "Pt"],
+    [/sobot|\bsob\b|saturday/, "Sob"],
+  ];
+  for (const [re, key] of pairs) {
+    if (re.test(raw)) return key;
+  }
+  return null;
+}
+
+
 export function loadReceivedPlans(): ReceivedPlan[] {
   if (typeof window === "undefined") return [];
   try {
@@ -236,6 +261,18 @@ export function startReceivedDayToday(plan: ReceivedPlan, dayId: string): boolea
       )
     : [...all, session];
   saveSessions(list.sort((a, b) => (a.date < b.date ? 1 : -1)));
+
+  // Uzupełnij etykietę dnia w rozkładzie tygodnia (bez pełnej aktywacji planu)
+  try {
+    const week = loadPlan();
+    const jsDay = new Date(date + "T12:00:00").getDay();
+    const label = day.name?.trim() || inferWeekdayKey(day) || week[jsDay];
+    if (label && label !== week[jsDay]) {
+      savePlan({ ...week, [jsDay]: label });
+    }
+  } catch {
+    /* ignore */
+  }
   return true;
 }
 
@@ -270,25 +307,21 @@ export function buildWeekPlanFromReceived(plan: ReceivedPlan): WeekPlan {
     6: "Rest day",
   };
 
-  const training = new Set(
-    (plan.trainingDays?.length
-      ? plan.trainingDays
-      : plan.days.map((d) => d.weekday || "")
-    ).filter(Boolean),
-  );
-
   for (const day of plan.days) {
-    const key = day.weekday || "";
+    const key = inferWeekdayKey(day);
+    if (!key) continue;
     const js = WEEKDAY_TO_JS[key];
     if (js === undefined) continue;
     next[js] = day.name?.trim() || key;
-    training.add(key);
   }
 
-  for (const key of training) {
+  // trainingDays z planu (np. ["Pon","Śr","Sob"]) – uzupełnij etykiety jeśli brak nazwy dnia
+  for (const raw of plan.trainingDays || []) {
+    const key = inferWeekdayKey({ weekday: raw, name: raw });
+    if (!key) continue;
     const js = WEEKDAY_TO_JS[key];
     if (js === undefined) continue;
-    if (!next[js] || next[js] === "Rest day") next[js] = key;
+    if (!next[js] || next[js] === "Rest day") next[js] = raw.trim() || key;
   }
 
   return next;
@@ -313,8 +346,12 @@ export function activateReceivedPlan(plan: ReceivedPlan): {
   const jsDay = new Date(today + "T12:00:00").getDay();
   const todayLabel = weekPlan[jsDay] ?? "";
   const todayPlanDay =
-    plan.days.find((d) => WEEKDAY_TO_JS[d.weekday || ""] === jsDay) ||
-    plan.days.find((d) => d.name === todayLabel);
+    plan.days.find((d) => {
+      const k = inferWeekdayKey(d);
+      return k !== null && WEEKDAY_TO_JS[k] === jsDay;
+    }) ||
+    plan.days.find((d) => (d.name || "").trim() === todayLabel) ||
+    plan.days.find((d) => todayLabel && (d.name || "").includes(todayLabel));
 
   let todayFilled = false;
   if (todayPlanDay && todayPlanDay.exercises.length > 0 && todayLabel !== "Rest day") {
@@ -446,11 +483,13 @@ export function getNewReceivedPlanForBanner(): ReceivedPlan | null {
 
 /** Dzień planu pasujący do dzisiejszego weekday (Pon/Wt/…) */
 export function getTodayDayFromReceived(plan: ReceivedPlan): PlanDay | null {
-  const wd = ["Nd", "Pon", "Wt", "Śr", "Czw", "Pt", "Sob"][new Date().getDay()];
+  const jsDay = new Date().getDay();
   const days = plan.days || [];
-  const hit =
-    days.find((d) => (d.weekday || "").trim().startsWith(wd) && (d.exercises || []).length > 0) ||
-    days.find((d) => (d.exercises || []).length > 0) ||
-    null;
-  return hit;
+  const byWeekday = days.find((d) => {
+    const k = inferWeekdayKey(d);
+    return k !== null && WEEKDAY_TO_JS[k] === jsDay && (d.exercises || []).length > 0;
+  });
+  if (byWeekday) return byWeekday;
+  // fallback: pierwszy dzień z ćwiczeniami (gdy brak mapowania weekday)
+  return days.find((d) => (d.exercises || []).length > 0) || null;
 }
